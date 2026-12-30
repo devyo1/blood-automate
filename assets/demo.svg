@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" role="img" aria-label="A macro fills in an order form: each step lights up while the pointer clicks, types and saves">
+<style>
+.ui{font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace}
+@keyframes a0{0.00%{opacity:0}3.08%{opacity:0}4.00%{opacity:1}13.08%{opacity:1}14.00%{opacity:0}100.00%{opacity:0}}
+.a0{animation:a0 13s linear infinite}
+@keyframes d0{0.00%{opacity:0;transform:scale(.4)}13.08%{opacity:0;transform:scale(.4)}14.62%{opacity:1;transform:scale(1)}94.62%{opacity:1;transform:scale(1)}96.92%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.d0{animation:d0 13s linear infinite}
+@keyframes t0{0.00%{opacity:.45}3.08%{opacity:.45}4.00%{opacity:1}94.62%{opacity:1}96.92%{opacity:.45}100.00%{opacity:.45}}
+.t0{animation:t0 13s linear infinite}
+@keyframes a1{0.00%{opacity:0}13.08%{opacity:0}14.00%{opacity:1}24.62%{opacity:1}25.54%{opacity:0}100.00%{opacity:0}}
+.a1{animation:a1 13s linear infinite}
+@keyframes d1{0.00%{opacity:0;transform:scale(.4)}24.62%{opacity:0;transform:scale(.4)}26.15%{opacity:1;transform:scale(1)}94.62%{opacity:1;transform:scale(1)}96.92%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.d1{animation:d1 13s linear infinite}
+@keyframes t1{0.00%{opacity:.45}13.08%{opacity:.45}14.00%{opacity:1}94.62%{opacity:1}96.92%{opacity:.45}100.00%{opacity:.45}}
+.t1{animation:t1 13s linear infinite}
+@keyframes a2{0.00%{opacity:0}24.62%{opacity:0}25.54%{opacity:1}39.23%{opacity:1}40.15%{opacity:0}100.00%{opacity:0}}
+.a2{animation:a2 13s linear infinite}
+@keyframes d2{0.00%{opacity:0;transform:scale(.4)}39.23%{opacity:0;transform:scale(.4)}40.77%{opacity:1;transform:scale(1)}94.62%{opacity:1;transform:scale(1)}96.92%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.d2{animation:d2 13s linear infinite}
+@keyframes t2{0.00%{opacity:.45}24.62%{opacity:.45}25.54%{opacity:1}94.62%{opacity:1}96.92%{opacity:.45}100.00%{opacity:.45}}
+.t2{animation:t2 13s linear infinite}
+@keyframes a3{0.00%{opacity:0}39.23%{opacity:0}40.15%{opacity:1}50.00%{opacity:1}50.92%{opacity:0}100.00%{opacity:0}}
+.a3{animation:a3 13s linear infinite}
+@keyframes d3{0.00%{opacity:0;transform:scale(.4)}50.00%{opacity:0;transform:scale(.4)}51.54%{opacity:1;transform:scale(1)}94.62%{opacity:1;transform:scale(1)}96.92%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.d3{animation:d3 13s linear infinite}
+@keyframes t3{0.00%{opacity:.45}39.23%{opacity:.45}40.15%{opacity:1}94.62%{opacity:1}96.92%{opacity:.45}100.00%{opacity:.45}}
+.t3{animation:t3 13s linear infinite}
+@keyframes a4{0.00%{opacity:0}50.00%{opacity:0}50.92%{opacity:1}64.62%{opacity:1}65.54%{opacity:0}100.00%{opacity:0}}
+.a4{animation:a4 13s linear infinite}
+@keyframes d4{0.00%{opacity:0;transform:scale(.4)}64.62%{opacity:0;transform:scale(.4)}66.15%{opacity:1;transform:scale(1)}94.62%{opacity:1;transform:scale(1)}96.92%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.d4{animation:d4 13s linear infinite}
+@keyframes t4{0.00%{opacity:.45}50.00%{opacity:.45}50.92%{opacity:1}94.62%{opacity:1}96.92%{opacity:.45}100.00%{opacity:.45}}
+.t4{animation:t4 13s linear infinite}
+@keyframes a5{0.00%{opacity:0}64.62%{opacity:0}65.54%{opacity:1}74.62%{opacity:1}75.54%{opacity:0}100.00%{opacity:0}}
+.a5{animation:a5 13s linear infinite}
+@keyframes d5{0.00%{opacity:0;transform:scale(.4)}74.62%{opacity:0;transform:scale(.4)}76.15%{opacity:1;transform:scale(1)}94.62%{opacity:1;transform:scale(1)}96.92%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.d5{animation:d5 13s linear infinite}
+@keyframes t5{0.00%{opacity:.45}64.62%{opacity:.45}65.54%{opacity:1}94.62%{opacity:1}96.92%{opacity:.45}100.00%{opacity:.45}}
+.t5{animation:t5 13s linear infinite}
+@keyframes a6{0.00%{opacity:0}74.62%{opacity:0}75.54%{opacity:1}83.85%{opacity:1}84.77%{opacity:0}100.00%{opacity:0}}
+.a6{animation:a6 13s linear infinite}
+@keyframes d6{0.00%{opacity:0;transform:scale(.4)}83.85%{opacity:0;transform:scale(.4)}85.38%{opacity:1;transform:scale(1)}94.62%{opacity:1;transform:scale(1)}96.92%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.d6{animation:d6 13s linear infinite}
+@keyframes t6{0.00%{opacity:.45}74.62%{opacity:.45}75.54%{opacity:1}94.62%{opacity:1}96.92%{opacity:.45}100.00%{opacity:.45}}
+.t6{animation:t6 13s linear infinite}
+@keyframes ring{0.00%{opacity:0}4.62%{opacity:0}6.00%{opacity:1}12.31%{opacity:1}13.69%{opacity:0}100.00%{opacity:0}}
+.ring{animation:ring 13s linear infinite}
+@keyframes focus{0.00%{opacity:0}21.54%{opacity:0}22.46%{opacity:1}46.15%{opacity:1}47.08%{opacity:0}100.00%{opacity:0}}
+.focus{animation:focus 13s linear infinite}
+@keyframes name{0.00%{opacity:0}26.15%{opacity:0}26.23%{opacity:1}94.62%{opacity:1}96.92%{opacity:0}100.00%{opacity:0}}
+.name{animation:name 13s linear infinite}
+@keyframes cover{0.00%{transform:translateX(0.0px)}26.15%{transform:translateX(0.0px)}26.95%{transform:translateX(0.0px)}26.99%{transform:translateX(8.1px)}27.78%{transform:translateX(8.1px)}27.82%{transform:translateX(16.2px)}28.62%{transform:translateX(16.2px)}28.65%{transform:translateX(24.3px)}29.45%{transform:translateX(24.3px)}29.49%{transform:translateX(32.4px)}30.28%{transform:translateX(32.4px)}30.32%{transform:translateX(40.5px)}31.12%{transform:translateX(40.5px)}31.15%{transform:translateX(48.6px)}31.95%{transform:translateX(48.6px)}31.99%{transform:translateX(56.7px)}32.78%{transform:translateX(56.7px)}32.82%{transform:translateX(64.8px)}33.62%{transform:translateX(64.8px)}33.65%{transform:translateX(72.9px)}34.45%{transform:translateX(72.9px)}34.49%{transform:translateX(81.0px)}35.28%{transform:translateX(81.0px)}35.32%{transform:translateX(89.1px)}36.12%{transform:translateX(89.1px)}36.15%{transform:translateX(97.2px)}100.00%{transform:translateX(97.2px)}}
+.cover{animation:cover 13s linear infinite}
+@keyframes caret{0.00%{opacity:0}21.54%{opacity:0}21.92%{opacity:1}46.15%{opacity:1}46.54%{opacity:0}100.00%{opacity:0}}
+.caret{animation:caret 13s linear infinite}
+@keyframes press{0.00%{transform:scale(1)}46.54%{transform:scale(1)}47.31%{transform:scale(.95)}48.46%{transform:scale(1)}100.00%{transform:scale(1)}}
+.press{animation:press 13s ease-out infinite}
+@keyframes saving{0.00%{opacity:0}48.46%{opacity:0}49.38%{opacity:1}56.92%{opacity:1}57.85%{opacity:0}100.00%{opacity:0}}
+.saving{animation:saving 13s linear infinite}
+@keyframes toast{0.00%{opacity:0;transform:translateY(12px)}76.15%{opacity:0;transform:translateY(12px)}78.08%{opacity:1;transform:translateY(0)}94.62%{opacity:1;transform:translateY(0)}96.92%{opacity:0;transform:translateY(0)}100.00%{opacity:0;transform:translateY(0)}}
+.toast{animation:toast 13s ease-out infinite}
+@keyframes shade{0.00%{opacity:0}56.92%{opacity:0}58.31%{opacity:1}72.69%{opacity:1}74.08%{opacity:0}100.00%{opacity:0}}
+.shade{animation:shade 13s linear infinite}
+@keyframes dialog{0.00%{opacity:0;transform:scale(.94)}56.92%{opacity:0;transform:scale(.94)}58.46%{opacity:1;transform:scale(1)}72.69%{opacity:1;transform:scale(1)}73.85%{opacity:0;transform:scale(.97)}100.00%{opacity:0;transform:scale(.97)}}
+.dialog{animation:dialog 13s ease-out infinite}
+@keyframes f1{0.00%{opacity:0;transform:scale(1.25)}13.85%{opacity:0;transform:scale(1.25)}15.77%{opacity:1;transform:scale(1)}22.31%{opacity:1;transform:scale(1)}23.46%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.f1{animation:f1 13s ease-out infinite}
+@keyframes f2{0.00%{opacity:0;transform:scale(1.25)}40.00%{opacity:0;transform:scale(1.25)}41.92%{opacity:1;transform:scale(1)}47.69%{opacity:1;transform:scale(1)}48.85%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.f2{animation:f2 13s ease-out infinite}
+@keyframes f3{0.00%{opacity:0;transform:scale(1.25)}58.85%{opacity:0;transform:scale(1.25)}60.77%{opacity:1;transform:scale(1)}64.62%{opacity:1;transform:scale(1)}65.77%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.f3{animation:f3 13s ease-out infinite}
+@keyframes f4{0.00%{opacity:0;transform:scale(1.25)}65.38%{opacity:0;transform:scale(1.25)}67.31%{opacity:1;transform:scale(1)}72.31%{opacity:1;transform:scale(1)}73.46%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.f4{animation:f4 13s ease-out infinite}
+@keyframes f5{0.00%{opacity:0;transform:scale(1.25)}78.46%{opacity:0;transform:scale(1.25)}80.38%{opacity:1;transform:scale(1)}89.23%{opacity:1;transform:scale(1)}90.38%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.f5{animation:f5 13s ease-out infinite}
+@keyframes pointer{0.00%{transform:translate(800px,390px)}14.62%{transform:translate(800px,390px)}20.00%{transform:translate(640px,176px)}40.77%{transform:translate(640px,176px)}46.15%{transform:translate(528px,346px)}65.38%{transform:translate(528px,346px)}70.38%{transform:translate(630px,283px)}87.69%{transform:translate(630px,283px)}93.08%{transform:translate(800px,390px)}100.00%{transform:translate(800px,390px)}}
+.pointer{animation:pointer 13s ease-in-out infinite}
+@keyframes r0{0.00%{opacity:0;transform:scale(.2)}20.77%{opacity:0;transform:scale(.2)}20.92%{opacity:.6;transform:scale(.2)}24.23%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.r0{animation:r0 13s ease-out infinite}
+@keyframes r1{0.00%{opacity:0;transform:scale(.2)}46.92%{opacity:0;transform:scale(.2)}47.08%{opacity:.6;transform:scale(.2)}50.38%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.r1{animation:r1 13s ease-out infinite}
+@keyframes r2{0.00%{opacity:0;transform:scale(.2)}71.15%{opacity:0;transform:scale(.2)}71.31%{opacity:.6;transform:scale(.2)}74.62%{opacity:0;transform:scale(1)}100.00%{opacity:0;transform:scale(1)}}
+.r2{animation:r2 13s ease-out infinite}
+@media (prefers-reduced-motion:reduce){*{animation-play-state:paused!important;animation-delay:-11.8s!important}}
+</style>
+<rect x="8" y="16" width="384" height="428" rx="16" fill="#14171f" stroke="#2b303c"/>
+<path d="M8 60H392" stroke="#2b303c"/>
+<circle cx="32" cy="38" r="6" fill="#ff5f57"/>
+<circle cx="52" cy="38" r="6" fill="#febc2e"/>
+<circle cx="72" cy="38" r="6" fill="#28c840"/>
+<text x="200" y="43" class="ui" font-size="13" fill="#8b93a5" text-anchor="middle">order.macro</text>
+<g class="a0"><rect x="20" y="76" width="360" height="38" rx="9" fill="#ff4d57" fill-opacity=".16"/><rect x="20" y="76" width="4" height="38" rx="2" fill="#ff4d57"/></g>
+<g class="d0" style="transform-origin:46px 95px"><circle cx="46" cy="95" r="9" fill="#2ea55f"/><path d="M41.5 95l3.2 3.4 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="68" y="100" class="mono t0" font-size="15" xml:space="preserve"><tspan fill="#ff7b83">use</tspan><tspan fill="#d5dae6"> &quot;Order form&quot;</tspan></text>
+<g class="a1"><rect x="20" y="122" width="360" height="38" rx="9" fill="#ff4d57" fill-opacity=".16"/><rect x="20" y="122" width="4" height="38" rx="2" fill="#ff4d57"/></g>
+<g class="d1" style="transform-origin:46px 141px"><circle cx="46" cy="141" r="9" fill="#2ea55f"/><path d="M41.5 141l3.2 3.4 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="68" y="146" class="mono t1" font-size="15" xml:space="preserve"><tspan fill="#ff7b83">click</tspan><tspan fill="#d5dae6"> 30 below &quot;Customer&quot;</tspan></text>
+<g class="a2"><rect x="20" y="168" width="360" height="38" rx="9" fill="#ff4d57" fill-opacity=".16"/><rect x="20" y="168" width="4" height="38" rx="2" fill="#ff4d57"/></g>
+<g class="d2" style="transform-origin:46px 187px"><circle cx="46" cy="187" r="9" fill="#2ea55f"/><path d="M41.5 187l3.2 3.4 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="68" y="192" class="mono t2" font-size="15" xml:space="preserve"><tspan fill="#ff7b83">type</tspan><tspan fill="#d5dae6"> &quot;{customer}&quot;</tspan></text>
+<g class="a3"><rect x="20" y="214" width="360" height="38" rx="9" fill="#ff4d57" fill-opacity=".16"/><rect x="20" y="214" width="4" height="38" rx="2" fill="#ff4d57"/></g>
+<g class="d3" style="transform-origin:46px 233px"><circle cx="46" cy="233" r="9" fill="#2ea55f"/><path d="M41.5 233l3.2 3.4 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="68" y="238" class="mono t3" font-size="15" xml:space="preserve"><tspan fill="#ff7b83">click</tspan><tspan fill="#d5dae6"> &quot;Save&quot;</tspan></text>
+<g class="a4"><rect x="20" y="260" width="360" height="38" rx="9" fill="#ff4d57" fill-opacity=".16"/><rect x="20" y="260" width="4" height="38" rx="2" fill="#ff4d57"/></g>
+<g class="d4" style="transform-origin:46px 279px"><circle cx="46" cy="279" r="9" fill="#2ea55f"/><path d="M41.5 279l3.2 3.4 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="68" y="284" class="mono t4" font-size="15" xml:space="preserve"><tspan fill="#ff7b83">wait for</tspan><tspan fill="#d5dae6"> &quot;Keep this order?&quot;</tspan></text>
+<g class="a5"><rect x="20" y="306" width="360" height="38" rx="9" fill="#ff4d57" fill-opacity=".16"/><rect x="20" y="306" width="4" height="38" rx="2" fill="#ff4d57"/></g>
+<g class="d5" style="transform-origin:46px 325px"><circle cx="46" cy="325" r="9" fill="#2ea55f"/><path d="M41.5 325l3.2 3.4 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="68" y="330" class="mono t5" font-size="15" xml:space="preserve"><tspan fill="#ff7b83">click</tspan><tspan fill="#d5dae6"> &quot;Yes&quot;</tspan></text>
+<g class="a6"><rect x="20" y="352" width="360" height="38" rx="9" fill="#ff4d57" fill-opacity=".16"/><rect x="20" y="352" width="4" height="38" rx="2" fill="#ff4d57"/></g>
+<g class="d6" style="transform-origin:46px 371px"><circle cx="46" cy="371" r="9" fill="#2ea55f"/><path d="M41.5 371l3.2 3.4 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="68" y="376" class="mono t6" font-size="15" xml:space="preserve"><tspan fill="#ff7b83">wait for</tspan><tspan fill="#d5dae6"> &quot;Order kept&quot;</tspan></text>
+<rect class="ring" x="416" y="12" width="536" height="436" rx="20" fill="none" stroke="#ff4d57" stroke-width="3"/>
+<rect x="420" y="16" width="528" height="428" rx="16" fill="#fff" stroke="#d9dde6"/>
+<path d="M420 32a16 16 0 0 1 16-16H932a16 16 0 0 1 16 16V60H420Z" fill="#f4f6fa"/><path d="M420 60H948" stroke="#e3e7ee"/>
+<text x="444" y="43" class="ui" font-size="14" font-weight="600" fill="#2a2f3a">Order form</text><path d="M918 33l10 10m0-10l-10 10M888 38h11" stroke="#9aa2b1" stroke-width="1.6" stroke-linecap="round"/>
+<text x="460" y="106" class="ui" font-size="22" font-weight="700" fill="#1c202a">New order</text>
+<text x="460" y="142" class="ui" font-size="13" font-weight="600" fill="#5b6373">Customer</text><rect x="460" y="152" width="448" height="42" rx="9" fill="#fff" stroke="#cfd5e0"/>
+<rect class="focus" x="459" y="151" width="450" height="44" rx="10" fill="none" stroke="#ff4d57" stroke-width="2.5"/>
+<g class="name"><text x="474" y="178" class="ui" font-size="15" fill="#1c202a" textLength="94">Ada Lovelace</text></g>
+<g class="cover"><rect x="473" y="160" width="106" height="26" fill="#fff"/><rect class="caret" x="473" y="163" width="2" height="20" fill="#ff4d57"/></g>
+<text x="460" y="226" class="ui" font-size="13" font-weight="600" fill="#5b6373">Item</text><rect x="460" y="236" width="280" height="42" rx="9" fill="#fff" stroke="#cfd5e0"/>
+<text x="474" y="262" class="ui" font-size="15" fill="#1c202a">Coffee beans, 1 kg</text>
+<text x="756" y="226" class="ui" font-size="13" font-weight="600" fill="#5b6373">Amount</text><rect x="756" y="236" width="152" height="42" rx="9" fill="#fff" stroke="#cfd5e0"/>
+<text x="770" y="262" class="ui" font-size="15" fill="#1c202a">2</text>
+<g class="press" style="transform-origin:520px 341px"><rect x="460" y="319" width="120" height="44" rx="10" fill="#d91c30"/><text x="520" y="346" class="ui" font-size="15" font-weight="600" fill="#fff" text-anchor="middle">Save</text></g>
+<rect x="594" y="319" width="120" height="44" rx="10" fill="#fff" stroke="#cfd5e0"/><text x="654" y="346" class="ui" font-size="15" font-weight="600" fill="#3a4150" text-anchor="middle">Save as</text>
+<text class="saving ui" x="460" y="400" font-size="14" fill="#7a8294">Saving your order</text>
+<g class="toast"><rect x="460" y="380" width="158" height="42" rx="21" fill="#e6f6ec"/><circle cx="482" cy="401" r="10" fill="#2ea55f"/><path d="M477.5 401l3.2 3.4 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><text x="506" y="406" class="ui" font-size="15" font-weight="600" fill="#1d7a45">Order kept</text></g>
+<path class="shade" d="M420 60H948V428a16 16 0 0 1-16 16H436a16 16 0 0 1-16-16Z" fill="#1c202a" fill-opacity=".35"/>
+<g class="dialog" style="transform-origin:684px 250px"><rect x="544" y="172" width="280" height="150" rx="16" fill="#fff"/><text x="684" y="222" class="ui" font-size="18" font-weight="700" fill="#1c202a" text-anchor="middle">Keep this order?</text><rect x="568" y="256" width="110" height="42" rx="10" fill="#d91c30"/><text x="623" y="282" class="ui" font-size="15" font-weight="600" fill="#fff" text-anchor="middle">Yes</text><rect x="690" y="256" width="110" height="42" rx="10" fill="#fff" stroke="#cfd5e0"/><text x="745" y="282" class="ui" font-size="15" font-weight="600" fill="#3a4150" text-anchor="middle">No</text></g>
+<path class="f1" style="transform-origin:489.0px 137.0px" d="M452 134V126H460M518 126H526V134M526 140V148H518M460 148H452V140" fill="none" stroke="#1f7aff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="f2" style="transform-origin:520.0px 341.0px" d="M494 336V328H502M538 328H546V336M546 346V354H538M502 354H494V346" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="f3" style="transform-origin:684.0px 216.0px" d="M604 208V200H612M756 200H764V208M764 224V232H756M612 232H604V224" fill="none" stroke="#1f7aff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="f4" style="transform-origin:623.0px 277.5px" d="M602 272V264H610M636 264H644V272M644 283V291H636M610 291H602V283" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="f5" style="transform-origin:544.0px 401.0px" d="M500 396V388H508M580 388H588V396M588 406V414H580M508 414H500V406" fill="none" stroke="#1f7aff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle class="r0" style="transform-origin:640px 176px" cx="640" cy="176" r="26" fill="#ff4d57"/>
+<circle class="r1" style="transform-origin:528px 346px" cx="528" cy="346" r="26" fill="#ff4d57"/>
+<circle class="r2" style="transform-origin:630px 283px" cx="630" cy="283" r="26" fill="#ff4d57"/>
+<g class="pointer"><path d="M0 0V21L5.2 16.2L8.8 24.4L12.6 22.7L9 14.7H16Z" fill="#14171f" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></g>
+</svg>

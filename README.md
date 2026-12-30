@@ -4,16 +4,7 @@
 
 Automate Windows programs by what they show. Write the steps in a text file; it finds the words on the screen, clicks, types and waits. No coordinates, so it still works when windows move.
 
-```text
-use "Order form"
-click 40 right of "Customer name:"
-type "{customer}"
-click "Save"
-wait for "Keep this order?" up to 10 seconds
-click "Yes"
-```
-
-<p align="center"><img src="assets/demo.png" alt="The demo order form, filled in and saved by the macro"></p>
+<p align="center"><img src="assets/demo.svg" width="960" alt="A macro fills in an order form: each step lights up while the pointer clicks, types and saves"></p>
 
 It reads the screen with [blood-screen](https://github.com/devyo1/blood-screen) and uses the mouse and keyboard with [blood-input](https://github.com/devyo1/blood-input). Everything runs on your computer, without the network.
 
