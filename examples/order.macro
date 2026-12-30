@@ -1,0 +1,14 @@
+# Fills in the demo form and keeps the order. Open it first:
+#   powershell -ExecutionPolicy Bypass -File examples/order-form.ps1
+# Then, in another terminal:
+#   automate run examples/order.macro "customer=Ada Lovelace" "note=Leave at the door"
+use "Order form"
+click "Accept cookies" if there
+click 40 right of "Customer name:"
+type "{customer}"
+press tab
+type "{note}"
+click "Save"
+wait for "Keep this order?" up to 10 seconds
+click "Yes"
+wait for "Order kept"

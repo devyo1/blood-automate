@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="A gear with a drop of blood in it">
+  <defs>
+    <linearGradient id="side" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="246">
+      <stop offset="0" stop-color="#c3c8d2"/>
+      <stop offset="1" stop-color="#878d9b"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e6e9ef"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4d57"/>
+      <stop offset="1" stop-color="#c40d22"/>
+    </linearGradient>
+    <clipPath id="gear"><circle cx="128" cy="128" r="94"/><rect x="104" y="10" width="48" height="60" rx="13" transform="rotate(0 128 128)"/><rect x="104" y="10" width="48" height="60" rx="13" transform="rotate(45 128 128)"/><rect x="104" y="10" width="48" height="60" rx="13" transform="rotate(90 128 128)"/><rect x="104" y="10" width="48" height="60" rx="13" transform="rotate(135 128 128)"/><rect x="104" y="10" width="48" height="60" rx="13" transform="rotate(180 128 128)"/><rect x="104" y="10" width="48" height="60" rx="13" transform="rotate(225 128 128)"/><rect x="104" y="10" width="48" height="60" rx="13" transform="rotate(270 128 128)"/><rect x="104" y="10" width="48" height="60" rx="13" transform="rotate(315 128 128)"/></clipPath>
+  </defs>
+  <rect width="256" height="256" fill="url(#side)" clip-path="url(#gear)"/>
+  <circle cx="128" cy="128" r="72" fill="url(#top)"/>
+  <path d="M128 68C142 92 167 116 167 143A39 39 0 0 1 89 143C89 116 114 92 128 68Z" fill="url(#drop)"/>
+  <path d="M106 143A22 22 0 0 0 124 165" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="7" stroke-linecap="round"/>
+</svg>

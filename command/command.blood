@@ -1,0 +1,103 @@
+/// Runs macros from the command line.
+namespace command
+
+const USAGE: str = "usage: automate run FILE [name=value ...]\n       automate check FILE\n       automate see PROGRAM\n"
+
+priv struct Refused { message: str }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, input.Native, input.Control, input.Desktop.Live, input.Hotkeys.Live, screen.Native, screen.Screen.Live, screen.Reader.Live } {
+        let problem = refusal(std.os.args())
+        if problem.is_empty() { return 0 }
+        std.sys.Stdio.eprintln(problem)
+        1
+    }
+}
+
+/// What went wrong, or nothing.
+priv fn refusal(args: [str]) -> str
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    match try dispatch(args) { .Ok(_) => "", .Err(e) => e.message.clone() }
+}
+
+priv fn dispatch(args: [str])
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Fs, std.sys.Stdio }
+    fails { Refused } {
+    if args.len() >= 2 && args[0] == "run" { run(args[1], args[2..])?; return }
+    if args.len() == 2 && args[0] == "check" {
+        let steps = load(args[1])?.steps.len()
+        say("$steps steps, no mistakes found")?
+        return
+    }
+    if args.len() == 2 && args[0] == "see" { see(args[1])?; return }
+    fail Refused { message: USAGE.clone() }
+}
+
+priv fn load(path: str) -> automate.Macro needs { std.sys.Fs } fails { Refused } {
+    let text = std.sys.Fs.read_text(path) catch { _ => fail Refused { message: "can't read $path as text" } }
+    automate.Macro.parse(text) catch { e => fail Refused { message: "$path line ${e.line}: ${e.message}" } }
+}
+
+priv fn run(path: str, given: [str])
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Fs, std.sys.Stdio }
+    fails { Refused } {
+    let steps = load(path)?
+    let values: Map<str, str> = Map.new<str, str>()
+    for pair in given {
+        let at = pair.find("=") catch { _ => fail Refused { message: "$pair should look like name=value" } }
+        values.insert(pair[..at].clone(), pair[at + 1..].clone())
+    }
+    steps.check_values(values) catch { e => fail Refused { message: explain(path, e) } }
+    say("Press ${automate.STOP_KEYS} to stop.")?
+    let problem = ""
+    automate.stoppable({ => { problem = run_steps(path, steps, values) } }) catch { e => {
+        fail Refused { message: "can't claim the stop keys, so nothing was done: ${e.message()}" }
+    } }
+    if !problem.is_empty() { fail Refused { message: problem } }
+}
+
+/// What went wrong, or nothing.
+priv fn run_steps(path: str, steps: automate.Macro, values: Map<str, str>) -> str
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Stdio } {
+    let app: Option<automate.App> = .None
+    for step in steps.steps {
+        let done = step.run(mut app, values) catch { e => return explain(path, e) }
+        // The line as written, so values such as passwords never show.
+        say(if done { "${step.line}: ${step.source}" } else { "${step.line}: ${step.source} (not there, skipped)" }) catch { e => return e.message.clone() }
+    }
+    ""
+}
+
+priv fn explain(path: str, failed: automate.Failed) -> str { "$path line ${failed.line}: ${failed.problem.message()}" }
+
+/// Shows the text a macro could click in a program.
+priv fn see(name: str)
+    needs { input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Stdio } fails { Refused } {
+    let lines = try { automate.open_app(name, std.time.millis(2000))?.read()? } catch { e => fail Refused { message: e.message() } }
+    for line in lines { say(line.text)? }
+}
+
+priv fn say(line: str) needs { std.sys.Stdio } fails { Refused } {
+    std.sys.Stdio.write_out("$line\n") catch { _ => fail Refused { message: "can't write the output" } }
+}
+
+test "macros are checked and run" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test, std.sys.MemFs, std.sys.Stdio.Capture } {
+        let area = screen.Rect { x: 0, y: 0, width: 300, height: 200 }
+        screen.FakeControl.set_windows([screen.Window { id: 7, title: "Notes", program: "notes.exe", area, minimized: false, protected: false, owner: 7 }])
+        screen.FakeControl.write("Save", 20, 20)
+        std.sys.Fs.write("a.macro", std.bytes.of_str("use \"Notes\"\nclick \"Cancel\" if there\nclick \"Save\"\ntype \"{pin}\""))?
+        std.sys.Fs.write("b.macro", std.bytes.of_str("use \"Notes\"\nclack \"Save\""))?
+        assert refusal(["check", "a.macro"]) == ""
+        assert refusal(["check", "b.macro"]).starts_with("b.macro line 2: ")
+        assert refusal(["check", "c.macro"]).starts_with("can't read c.macro")
+        assert refusal(["run", "a.macro"]) == "a.macro line 4: there is no value for {pin}"
+        assert input.FakeControl.sent().is_empty()
+        assert refusal(["run", "a.macro", "pin=1234"]) == ""
+        assert refusal(["see", "notes"]) == ""
+        let out = std.sys.Stdio.CaptureControl.stdout_text()?
+        assert out.contains("2: click \"Cancel\" if there (not there, skipped)\n3: click \"Save\"\n4: type \"{pin}\"\nSave\n")
+        assert !out.contains("1234")
+        assert input.FakeControl.sent().contains(.Text { text: "1234" })
+    }
+}

@@ -1,0 +1,58 @@
+namespace automate
+
+fn only(text: str) -> Action fails { BadLine } { Macro.parse("use \"Notes\"\n$text")?.steps[1].action.clone() }
+
+test "every kind of line is read" {
+    let m = Macro.parse("# Save it\r\n\r\nuse \"Notes\"   # the program\r\nclick \"Save\"\r\n")?
+    assert [s.line for s in m.steps] == [3u32, 4]
+    assert m.steps[0].action == .Use { name: "Notes" }
+    assert m.steps[1].source == "click \"Save\""
+    assert only("click \"Say \"\"hi\"\" #1\"")? == .Click { place: Place { text: "Say \"hi\" #1" }, button: .Left, times: 1, if_there: false }
+    assert only("double click 2nd \"Row\" if there")? == .Click { place: Place { text: "Row", nth: .Some(2) }, button: .Left, times: 2, if_there: true }
+    assert only("right click 40 left of \"Row\"")? == .Click { place: Place { text: "Row", right: -40 }, button: .Right, times: 1, if_there: false }
+    assert only("click 20 below 3rd \"Name\"")? == .Click { place: Place { text: "Name", nth: .Some(3), down: 20 }, button: .Left, times: 1, if_there: false }
+    assert only("press tab ctrl+s")? == .Press { shortcuts: ["tab", "ctrl+s"] }
+    assert only("scroll up 3")? == .Scroll { notches: -3 }
+    assert only("wait for \"Done\"")? == .WaitFor { text: "Done", seconds: 10 }
+    assert only("wait until gone \"Busy\" up to 2 minutes")? == .WaitUntilGone { text: "Busy", seconds: 120 }
+    assert only("wait 1 second")? == .Rest { seconds: 1 }
+}
+
+test "mistakes are refused with their line" {
+    for bad in ["click Save", "click \"Save", "click \"\"", "clik \"Save\"", "click \"Save\" now", "click 5 \"Save\"", "press ctrl+nokey",
+        "press", "scroll 3", "scroll down 0", "wait", "wait 2", "wait 61 minutes", "wait for \"x\" up to", "double \"x\"", "type hello"] {
+        match try only(bad) { .Ok(_) => assert bad == "accepted", .Err(e) => assert e.line == 2 }
+    }
+    assert (try Macro.parse("click \"Save\"")).is_err()
+}
+
+test "names are filled in" {
+    let values: Map<str, str> = Map.new<str, str>()
+    values.insert("name", "Zoë {x}")
+    assert fill("Hi {name}{{}}!", values)? == "Hi Zoë {x}{}!"
+    assert (try fill("{other}", values)).is_err()
+    assert (try fill("{name", values)).is_err() && (try fill("name}", values)).is_err()
+}
+
+test "a macro runs from start to end" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([notes()])
+        screen.FakeControl.write("Name:", 200, 200)
+        screen.FakeControl.write("Send", 200, 250)
+        let m = Macro.parse("use \"Notes\"\nclick \"Update now\" if there\nclick 30 right of \"Name:\"\ntype \"{who}\"\npress tab\nclick \"Send\"\nwait 2 seconds")?
+        let values: Map<str, str> = Map.new<str, str>()
+        // A missing name is noticed before anything is done.
+        assert (try m.run(values)) == .Err(Failed { line: 4, problem: .Invalid { message: "there is no value for {who}" } })
+        assert input.FakeControl.sent().is_empty()
+        values.insert("who", "Ada")
+        m.run(values)?
+        let sent = input.FakeControl.sent()
+        assert sent.contains(.Text { text: "Ada" }) && sent.contains(.KeyDown { key: .Tab })
+        assert clicks() == [input.Sent.MoveTo { x: 270, y: 206 }, input.Sent.ButtonDown { button: .Left },
+            input.Sent.MoveTo { x: 216, y: 256 }, input.Sent.ButtonDown { button: .Left }]
+        input.FakeControl.clear_sent()
+        let broken = Macro.parse("use \"Notes\"\nclick \"Gone\"\ntype \"never\"")?
+        assert (try broken.run(values)) == .Err(Failed { line: 2, problem: .NotFound { text: "Gone" } })
+        assert input.FakeControl.sent().is_empty()
+    }
+}

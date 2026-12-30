@@ -1,0 +1,10 @@
+/// The `automate` command. Build it with `blood build command.main -o automate.exe`.
+Package {
+    name: "command"
+    caps: [.Clock, .Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "automate", caps: [.Clock], allow_ffi: true }
+        Dep { name: "input", source: .Git { url: "https://github.com/devyo1/blood-input.git", tag: "v0.4.0" }, caps: [.Clock], allow_ffi: true }
+        Dep { name: "screen", source: .Git { url: "https://github.com/devyo1/blood-screen.git", tag: "v0.2.0" }, caps: [.Clock], allow_ffi: true }
+    ]
+}

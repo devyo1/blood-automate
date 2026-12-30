@@ -1,0 +1,340 @@
+namespace automate
+
+/// A list of steps, written one on a line:
+///
+/// ```text
+/// use "Notepad"
+/// click "File"
+/// click "Save as" if there
+/// type "Hello {name}"
+/// press ctrl+s
+/// wait for "Saved" up to 30 seconds
+/// ```
+@derive(Eq, Show)
+pub struct Macro { pub steps: Vec<Step> }
+
+@derive(Eq, Show)
+pub struct Step {
+    /// The line in the file, from 1.
+    pub line: u32
+    /// The line as it was written. `{names}` aren't filled in, so it's safe to show.
+    pub source: str
+    pub action: Action
+}
+
+@derive(Eq, Show)
+pub enum Action {
+    /// Chooses the program for the steps that follow.
+    Use { name: str },
+    /// `if_there` skips it when the text isn't on the screen at that moment.
+    Click { place: Place, button: input.Button, times: u32, if_there: bool },
+    Type { text: str },
+    Press { shortcuts: Vec<str> },
+    /// Positive is down.
+    Scroll { notches: i32 },
+    WaitFor { text: str, seconds: u32 },
+    WaitUntilGone { text: str, seconds: u32 },
+    Rest { seconds: u32 },
+}
+
+/// A line that can't be understood.
+@derive(Eq, Show)
+pub struct BadLine { pub line: u32, pub message: str }
+
+/// How long steps look for something, unless they say `up to`.
+pub const PATIENCE_SECONDS: u32 = 10
+
+priv enum Token { Word { text: str }, Quoted { text: str } }
+priv struct Words { tokens: Vec<Token>, at: u64 }
+priv struct Bad { message: str }
+
+/// Reads a macro. Nothing is done yet.
+pub fn Macro.parse(text: str) -> Macro fails { BadLine } {
+    let steps: Vec<Step> = []
+    let line: u32 = 0
+    let chosen = false
+    for raw in text.split("\n") {
+        line += 1
+        let action = parse_line(raw) catch { e => fail BadLine { line, message: e.message.clone() } }
+        if action is .Some(found) {
+            if found is .Use { .. } { chosen = true }
+            let resting = found is .Rest { .. }
+            if !chosen && !resting { fail BadLine { line, message: "choose a program first, like: use \"Notepad\"" } }
+            steps.push(Step { line, source: std.text.trim(raw).clone(), action: found.clone() })
+        }
+    }
+    Macro { steps }
+}
+
+/// Does every step, and stops at the first that can't be done. `values` fill in the `{names}`. Put
+/// `stoppable` around it so the user can stop it.
+pub fn Macro.run(m: Macro, values: Map<str, str>)
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock }
+    fails { Failed } {
+    m.check_values(values)?
+    let app: Option<App> = .None
+    for step in m.steps { let _ = step.run(mut app, values)? }
+}
+
+/// A step that couldn't be done.
+@derive(Eq, Show)
+pub struct Failed { pub line: u32, pub problem: Problem }
+
+/// Fails if a `{name}` has no value. `run` does this before the first step.
+pub fn Macro.check_values(m: Macro, values: Map<str, str>) fails { Failed } {
+    for step in m.steps {
+        for text in step.action.texts() {
+            let _ = fill(text, values) catch { problem => fail Failed { line: step.line, problem } }
+        }
+    }
+}
+
+/// Does one step. `app` is the program chosen so far. False if it was skipped by `if there`.
+pub fn Step.run(step: Step, mut app: Option<App>, values: Map<str, str>) -> bool
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock }
+    fails { Failed } {
+    step.action.act(mut app, values) catch { problem => fail Failed { line: step.line, problem } }
+}
+
+priv fn Action.act(action: Action, mut app: Option<App>, values: Map<str, str>) -> bool
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock }
+    fails { Problem } {
+    match action {
+        .Use { name } => { app = .Some(open_app(fill(name, values)?, seconds_long(PATIENCE_SECONDS))?) }
+        .Rest { seconds } => rest(seconds_long(seconds))?,
+        .Click { place, button, times, if_there } => {
+            let chosen = patient(app, if if_there { 0 } else { PATIENCE_SECONDS })?
+            let filled = Place { text: fill(place.text, values)?, nth: place.nth, right: place.right, down: place.down }
+            match try chosen.click_with(filled, button, times) {
+                .Ok(_) => {}
+                .Err(e) => {
+                    if if_there && e is .NotFound { .. } { return false }
+                    fail e.clone()
+                }
+            }
+        }
+        .Type { text } => patient(app, 0)?.type_text(fill(text, values)?)?,
+        .Press { shortcuts } => {
+            let chosen = patient(app, 0)?
+            for shortcut in shortcuts { chosen.press(shortcut)? }
+        }
+        .Scroll { notches } => patient(app, 0)?.scroll(notches)?,
+        .WaitFor { text, seconds } => patient(app, seconds)?.wait_for(fill(text, values)?)?,
+        .WaitUntilGone { text, seconds } => patient(app, seconds)?.wait_until_gone(fill(text, values)?)?,
+    }
+    true
+}
+
+priv fn seconds_long(seconds: u32) -> std.time.Duration { std.time.millis(seconds.to_i64() * 1000) }
+
+priv fn patient(app: Option<App>, seconds: u32) -> App fails { Problem } {
+    let .Some(chosen) = app else { fail .Invalid { message: "no program is chosen" } }
+    App { window: chosen.window, program: chosen.program.clone(), patience: seconds_long(seconds) }
+}
+
+priv fn Action.texts(action: Action) -> Vec<str> {
+    match action {
+        .Use { name } => [name.clone()],
+        .Click { place, .. } => [place.text.clone()],
+        .Type { text } => [text.clone()],
+        .WaitFor { text, .. } => [text.clone()],
+        .WaitUntilGone { text, .. } => [text.clone()],
+        _ => [],
+    }
+}
+
+/// Replaces `{name}` with its value. `{{` and `}}` are plain braces.
+priv fn fill(text: str, values: Map<str, str>) -> str fails { Problem } {
+    let out = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        let b = text.byte(at)
+        if b != '{' && b != '}' { at += 1; continue }
+        out.push(text[from..at])
+        if at + 1 < text.len() && text.byte(at + 1) == b {
+            out.push(text[at..at + 1])
+            at += 2
+        } else {
+            let end = at + 1
+            while end < text.len() && text.byte(end) != '}' { end += 1 }
+            if b == '}' || end >= text.len() { fail .Invalid { message: "a brace isn't closed; write {{ or }} for a plain one" } }
+            let name = text[at + 1..end].clone()
+            let value = values.get(name) catch { _ => fail .Invalid { message: "there is no value for {$name}" } }
+            out.push(value)
+            at = end + 1
+        }
+        from = at
+    }
+    out.push(text[from..])
+    out
+}
+
+priv fn parse_line(raw: str) -> Option<Action> fails { Bad } {
+    let words = Words { tokens: split_words(raw)?, at: 0 }
+    if words.tokens.is_empty() { return .None }
+    let action = parse_action(mut words)?
+    if words.at < words.tokens.len() { fail Bad { message: "the end of the line isn't understood" } }
+    .Some(action)
+}
+
+priv fn parse_action(mut words: Words) -> Action fails { Bad } {
+    if words.take("use") { return .Use { name: words.quoted("the program's name")? } }
+    if words.take("type") { return .Type { text: words.quoted("the text to type")? } }
+    if words.take("click") { return parse_click(mut words, .Left, 1)? }
+    if words.take("double") { words.must("click")?; return parse_click(mut words, .Left, 2)? }
+    if words.take("right") { words.must("click")?; return parse_click(mut words, .Right, 1)? }
+    if words.take("press") {
+        let shortcuts: Vec<str> = []
+        while words.word() is .Some(shortcut) {
+            let _ = input.Hotkey.parse(shortcut) catch { e => fail Bad { message: "$shortcut: ${e.message()}" } }
+            shortcuts.push(shortcut.clone())
+        }
+        if shortcuts.is_empty() { fail Bad { message: "press needs keys, like: press ctrl+s" } }
+        return .Press { shortcuts }
+    }
+    if words.take("scroll") {
+        let up = words.take("up")
+        if !up { words.must("down")? }
+        let notches = words.number(100)?.to_i32()
+        return .Scroll { notches: if up { -notches } else { notches } }
+    }
+    if words.take("wait") {
+        if words.take("for") {
+            let text = words.quoted("the text to wait for")?
+            return .WaitFor { text, seconds: words.up_to()? }
+        }
+        if words.take("until") {
+            words.must("gone")?
+            let text = words.quoted("the text that goes away")?
+            return .WaitUntilGone { text, seconds: words.up_to()? }
+        }
+        return .Rest { seconds: words.time()? }
+    }
+    fail Bad { message: "a line starts with use, click, double click, right click, type, press, scroll or wait" }
+}
+
+priv fn parse_click(mut words: Words, button: input.Button, times: u32) -> Action fails { Bad } {
+    let right = 0
+    let down = 0
+    if words.peek_number() {
+        let pixels = words.number(10000)?.to_i32()
+        if words.take("right") { words.must("of")?; right = pixels }
+        else if words.take("left") { words.must("of")?; right = -pixels }
+        else if words.take("below") { down = pixels }
+        else if words.take("above") { down = -pixels }
+        else { fail Bad { message: "after the number comes right of, left of, above or below" } }
+    }
+    let nth = words.nth()
+    let text = words.quoted("the text to click")?
+    let if_there = words.take("if")
+    if if_there { words.must("there")? }
+    .Click { place: Place { text, nth, right, down }, button, times, if_there }
+}
+
+/// Takes the next word if it is this one.
+priv fn Words.take(mut words: Words, want: str) -> bool {
+    if words.at >= words.tokens.len() { return false }
+    let same = match words.tokens[words.at] { .Word { text } => text == want, _ => false }
+    if same { words.at += 1 }
+    same
+}
+
+priv fn Words.must(mut words: Words, want: str) fails { Bad } {
+    if !words.take(want) { fail Bad { message: "expected the word $want" } }
+}
+
+priv fn Words.word(mut words: Words) -> Option<str> {
+    if words.at >= words.tokens.len() { return .None }
+    let found: Option<str> = match words.tokens[words.at] { .Word { text } => .Some(text.clone()), _ => .None }
+    if found.is_some() { words.at += 1 }
+    found
+}
+
+priv fn Words.quoted(mut words: Words, what: str) -> str fails { Bad } {
+    let found: Option<str> = if words.at >= words.tokens.len() { .None } else {
+        match words.tokens[words.at] { .Quoted { text } => .Some(text.clone()), _ => .None }
+    }
+    let .Some(text) = found else { fail Bad { message: "expected $what in quotes" } }
+    if text.is_empty() { fail Bad { message: "$what is empty" } }
+    words.at += 1
+    text.clone()
+}
+
+priv fn Words.peek_number(words: Words) -> bool {
+    if words.at >= words.tokens.len() { return false }
+    match words.tokens[words.at] { .Word { text } => whole_number(text).is_some(), _ => false }
+}
+
+priv fn Words.number(mut words: Words, most: u32) -> u32 fails { Bad } {
+    let text = words.word() ?? ""
+    let n = std.num.parse_u32(text) catch { _ => fail Bad { message: "expected a whole number" } }
+    if n < 1 || n > most { fail Bad { message: "the number must be from 1 to $most" } }
+    n
+}
+
+priv fn whole_number(text: str) -> Option<u32> {
+    let n: Option<u32> = try std.num.parse_u32(text)
+    n
+}
+
+/// `2nd`, `3rd` and so on.
+priv fn Words.nth(mut words: Words) -> Option<u32> {
+    if words.at >= words.tokens.len() { return .None }
+    let found: Option<u32> = match words.tokens[words.at] {
+        .Word { text } => {
+            let digits: u64 = 0
+            while digits < text.len() && text.byte(digits) >= '0' && text.byte(digits) <= '9' { digits += 1 }
+            let ending = text[digits..]
+            if digits > 0 && (ending == "st" || ending == "nd" || ending == "rd" || ending == "th") {
+                whole_number(text[..digits])
+            } else { .None }
+        }
+        _ => .None,
+    }
+    if found.is_some() { words.at += 1 }
+    found
+}
+
+priv fn Words.up_to(mut words: Words) -> u32 fails { Bad } {
+    if !words.take("up") { return PATIENCE_SECONDS }
+    words.must("to")?
+    words.time()?
+}
+
+priv fn Words.time(mut words: Words) -> u32 fails { Bad } {
+    let n = words.number(3600)?
+    if words.take("second") || words.take("seconds") { return n }
+    if (words.take("minute") || words.take("minutes")) && n <= 60 { return n * 60 }
+    fail Bad { message: "expected seconds, or up to 60 minutes" }
+}
+
+/// Splits a line into words and quoted texts. In quotes, `""` is one quote. `#` starts a comment.
+priv fn split_words(raw: str) -> Vec<Token> fails { Bad } {
+    let tokens: Vec<Token> = []
+    let at: u64 = 0
+    while at < raw.len() {
+        let b = raw.byte(at)
+        if b == ' ' || b == '\t' || b == '\r' { at += 1; continue }
+        if b == '#' { break }
+        if b == '"' {
+            let text = ""
+            let from = at + 1
+            let end = from
+            while true {
+                while end < raw.len() && raw.byte(end) != '"' { end += 1 }
+                if end >= raw.len() { fail Bad { message: "a quote isn't closed" } }
+                text.push(raw[from..end])
+                if end + 1 < raw.len() && raw.byte(end + 1) == '"' { text.push("\""); end += 2; from = end } else { break }
+            }
+            tokens.push(.Quoted { text })
+            at = end + 1
+        } else {
+            let end = at
+            while end < raw.len() && raw.byte(end) != ' ' && raw.byte(end) != '\t' && raw.byte(end) != '\r' && raw.byte(end) != '"' { end += 1 }
+            tokens.push(.Word { text: raw[at..end].clone() })
+            at = end
+        }
+    }
+    tokens
+}

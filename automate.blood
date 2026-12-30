@@ -1,0 +1,334 @@
+/// Automate programs by what they show: find text on the screen, click it, type, and wait for the
+/// answer. It never clicks or types in a program other than the one you chose.
+namespace automate
+
+/// Why a step couldn't be done. Nothing more is clicked or typed after one of these.
+@derive(Eq, Show)
+pub enum Problem {
+    /// The text didn't appear in time.
+    NotFound { text: str },
+    /// The text is in several places. Say which, or use more of the text.
+    Ambiguous { text: str, count: u64 },
+    /// `wait_until_gone` waited, but the text is still there.
+    StillThere { text: str },
+    /// No window has this in its title or program name.
+    NoWindow { name: str },
+    /// Several windows do. Their titles are listed.
+    ManyWindows { name: str, titles: Vec<str> },
+    /// Another program came to the front, or covers the place to click.
+    InTheWay { title: str },
+    /// The user pressed the stop keys.
+    Stopped,
+    /// The text to look for or the options make no sense.
+    Invalid { message: str },
+    /// The screen couldn't be read.
+    Screen { error: screen.Error },
+    /// The mouse or keyboard couldn't be used.
+    Input { error: input.Error },
+}
+
+/// The problem in words, for people.
+pub fn Problem.message(p: Problem) -> str {
+    match p {
+        .NotFound { text } => "can't find \"$text\"",
+        .Ambiguous { text, count } => "\"$text\" is in $count places; say which one, like 2nd, or use more of its text",
+        .StillThere { text } => "\"$text\" is still there",
+        .NoWindow { name } => "no window matches \"$name\"",
+        .ManyWindows { name, titles } => "\"$name\" matches several windows: ${std.text.join(titles, ", ")}",
+        .InTheWay { title } => if title.is_empty() { "another window is in the way" } else { "\"$title\" is in the way" },
+        .Stopped => "stopped with $STOP_KEYS",
+        .Invalid { message } => message.clone(),
+        .Screen { error } => error.message(),
+        .Input { error } => error.message(),
+    }
+}
+
+/// The shortcut that stops everything, whichever program is in front.
+pub const STOP_KEYS: str = "ctrl+alt+end"
+priv const STOP_ID: u32 = 49001
+priv const LOOK_EVERY_MS: i64 = 150
+
+/// The program that is being automated.
+@derive(Eq, Show)
+pub struct App {
+    /// Its main window.
+    pub window: u64
+    pub program: str
+    /// How long to look for something before giving up.
+    pub patience: std.time.Duration
+}
+
+/// What to click.
+@derive(Eq, Show)
+pub struct Place {
+    /// Text on the screen. Capital letters don't matter.
+    pub text: str
+    /// Which one if there are several, from 1, in the order they are read. If left out, the text must
+    /// be in one place, or be all of the text in one place: `Save` picks that over `Save as`.
+    pub nth: Option<u32> = .None
+    /// Pixels to the right of the text's right edge, or left of its left edge if negative.
+    pub right: i32 = 0
+    /// Pixels below the text's bottom edge, or above its top edge if negative.
+    pub down: i32 = 0
+}
+
+/// Lets the user stop with `STOP_KEYS` while `body` runs. Without this around it, nothing can.
+pub fn stoppable(body: () -> () from { body } fails E) needs { input.Hotkeys } fails { input.Error, E } {
+    input.Hotkeys.add(STOP_ID, input.Hotkey.parse(STOP_KEYS)?)?
+    defer input.Hotkeys.clear()
+    body()?
+}
+
+/// Finds a program by its name or its window's title, and brings it to the front. An exact name wins
+/// over a part of one.
+pub fn open_app(name: str, patience: std.time.Duration) -> App
+    needs { input.Desktop, input.Hotkeys, screen.Screen, std.sys.Clock } fails { Problem } {
+    if name.is_empty() { fail .Invalid { message: "the program needs a name" } }
+    let end = deadline(patience)
+    while true {
+        let found = matching(name)?
+        if found.len() > 1 { fail .ManyWindows { name: name.clone(), titles: [w.title.clone() for w in found] } }
+        if found.len() == 1 {
+            let app = App { window: found[0].owner, program: found[0].program.clone(), patience }
+            if !app.in_front()? {
+                input.Desktop.focus(found[0].id) catch { error => fail .Input { error } }
+            }
+            return app
+        }
+        if !pause(end)? { fail .NoWindow { name: name.clone() } }
+    }
+    fail .NoWindow { name: name.clone() }
+}
+
+/// The windows that fit a name best, one for each main window.
+priv fn matching(name: str) -> Vec<screen.Window> needs { screen.Screen } fails { Problem } {
+    let windows = screen.Screen.windows() catch { error => fail .Screen { error } }
+    let want = std.text.lower(name)
+    for exact in [true, false] {
+        let found: Vec<screen.Window> = []
+        for window in windows {
+            let program = std.text.lower(window.program)
+            let title = std.text.lower(window.title)
+            let fits = if exact { program == want || program == "$want.exe" || title == want }
+                else { program.contains(want) || title.contains(want) }
+            if !fits { continue }
+            let known = false
+            for other in found { if other.owner == window.owner { known = true } }
+            if !known { found.push(window.clone()) }
+        }
+        if !found.is_empty() { return found }
+    }
+    []
+}
+
+/// The lines of text in the program's front window, with their places on the screen.
+pub fn App.read(app: App) -> Vec<screen.TextLine>
+    needs { input.Hotkeys, screen.Screen, screen.Reader } fails { Problem } {
+    read_shot(app.look()?)?
+}
+
+/// Whether text is there now, without waiting.
+pub fn App.sees(app: App, text: str) -> bool
+    needs { input.Hotkeys, screen.Screen, screen.Reader } fails { Problem } {
+    !(find(app.read()?, text)?).is_empty()
+}
+
+/// Waits for text and clicks it, or a place next to it.
+pub fn App.click(app: App, place: Place) needs { input.Mouse, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock } fails { Problem } {
+    app.click_with(place, .Left, 1)?
+}
+
+/// Like `click`, with another button or twice.
+pub fn App.click_with(app: App, place: Place, button: input.Button, times: u32)
+    needs { input.Mouse, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock } fails { Problem } {
+    let area = app.locate(place)?
+    let at = area.center()
+    if place.right > 0 { at.x = area.x + area.width + place.right }
+    if place.right < 0 { at.x = area.x + place.right }
+    if place.down > 0 { at.y = area.y + area.height + place.down }
+    if place.down < 0 { at.y = area.y + place.down }
+    app.check_place(at)?
+    input.Mouse.move_to(at.x, at.y) catch { error => fail .Input { error } }
+    // Programs may show something when the pointer arrives, so look again just before clicking.
+    std.sys.Clock.sleep(std.time.millis(40))
+    check_stop()?
+    app.check_front()?
+    app.check_place(at)?
+    for _ in 0..times { input.click(button) catch { error => fail .Input { error } } }
+}
+
+/// Turns the wheel over the middle of the front window. Positive is down.
+pub fn App.scroll(app: App, notches: i32) needs { input.Mouse, input.Hotkeys, screen.Screen } fails { Problem } {
+    check_stop()?
+    let front = app.check_front()?
+    let at = front.area.center()
+    app.check_place(at)?
+    input.Mouse.move_to(at.x, at.y) catch { error => fail .Input { error } }
+    input.Mouse.scroll(0, -notches) catch { error => fail .Input { error } }
+}
+
+/// Types text where the cursor is. It checks between pieces that the program is still in front.
+pub fn App.type_text(app: App, text: str) needs { input.Keyboard, input.Hotkeys, screen.Screen, std.sys.Clock } fails { Problem } {
+    let from: u64 = 0
+    while from < text.len() {
+        let to = std.num.min(from + 32, text.len())
+        while !text.is_char_boundary(to) { to += 1 }
+        check_stop()?
+        app.check_front()?
+        input.Keyboard.type_text(text[from..to].clone()) catch { error => fail .Input { error } }
+        std.sys.Clock.sleep(std.time.millis(10))
+        from = to
+    }
+}
+
+/// Presses a shortcut such as `ctrl+s` or `enter`.
+pub fn App.press(app: App, shortcut: str) needs { input.Keyboard, input.Hotkeys, screen.Screen } fails { Problem } {
+    let hotkey = input.Hotkey.parse(shortcut) catch { error => fail .Input { error } }
+    check_stop()?
+    app.check_front()?
+    hotkey.send() catch { error => fail .Input { error } }
+}
+
+/// Waits until text appears.
+pub fn App.wait_for(app: App, text: str) needs { input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock } fails { Problem } {
+    let _ = app.locate(Place { text: text.clone(), nth: .Some(1) })?
+}
+
+/// Waits until text is gone. It must be missing twice in a row, since one reading can be wrong.
+pub fn App.wait_until_gone(app: App, text: str) needs { input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock } fails { Problem } {
+    let end = deadline(app.patience)
+    let missing: u32 = 0
+    let problem = Problem.StillThere { text: text.clone() }
+    while true {
+        let there = app.sees(text) catch { e => { problem = passing(e)?; missing = 0; if !pause(end)? { fail problem }; continue } }
+        if there { problem = .StillThere { text: text.clone() } }
+        missing = if there { 0 } else { missing + 1 }
+        if missing == 2 { return }
+        if !pause(end)? { fail problem }
+    }
+}
+
+/// Pauses, but stops at once when asked to.
+pub fn rest(time: std.time.Duration) needs { input.Hotkeys, std.sys.Clock } fails { Problem } {
+    let end = deadline(time)
+    while pause(end)? {}
+}
+
+/// Waits for a place's text and returns where it is.
+priv fn App.locate(app: App, place: Place) -> screen.Rect
+    needs { input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock } fails { Problem } {
+    if place.nth == .Some(0) { fail .Invalid { message: "places are counted from 1" } }
+    let end = deadline(app.patience)
+    let last: Option<screen.Shot> = .None
+    let problem = Problem.NotFound { text: place.text.clone() }
+    while true {
+        let shot = app.look() catch { e => { problem = passing(e)?; last = .None; if !pause(end)? { fail problem }; continue } }
+        // Reading is slow, so only read again when something changed.
+        if !same(last, shot) {
+            if pick(read_shot(shot)?, place)? is .Some(area) { return area }
+            problem = .NotFound { text: place.text.clone() }
+            last = .Some(shot)
+        }
+        if !pause(end)? { fail problem }
+    }
+    fail problem
+}
+
+priv fn same(last: Option<screen.Shot>, now: screen.Shot) -> bool {
+    match last {
+        .Some(shot) => shot.area == now.area && now.change_since(shot, .{}).is_none(),
+        .None => false,
+    }
+}
+
+/// The one place that is meant, or `.None` if the text isn't there.
+priv fn pick(lines: [screen.TextLine], place: Place) -> Option<screen.Rect> fails { Problem } {
+    let all = find(lines, place.text)?
+    if place.nth is .Some(nth) {
+        return if nth.to_u64() <= all.len() { .Some(all[nth.to_u64() - 1]) } else { .None }
+    }
+    if all.is_empty() { return .None }
+    if all.len() == 1 { return .Some(all[0]) }
+    let whole = [area for area in all if is_line(lines, area)]
+    if whole.len() == 1 { return .Some(whole[0]) }
+    fail .Ambiguous { text: place.text.clone(), count: all.len() }
+}
+
+priv fn is_line(lines: [screen.TextLine], area: screen.Rect) -> bool {
+    for line in lines { if line.area == area { return true } }
+    false
+}
+
+priv fn find(lines: [screen.TextLine], text: str) -> Vec<screen.Rect> fails { Problem } {
+    screen.find_text(lines, text) catch { error => fail .Screen { error } }
+}
+
+priv fn read_shot(shot: screen.Shot) -> Vec<screen.TextLine> needs { screen.Reader } fails { Problem } {
+    shot.read(.{}) catch { error => fail .Screen { error } }
+}
+
+/// A picture of the program's front window, with menus and anything else that covers it.
+priv fn App.look(app: App) -> screen.Shot needs { input.Hotkeys, screen.Screen } fails { Problem } {
+    check_stop()?
+    let front = app.check_front()?
+    screen.take(.Area { area: front.area }, .{}) catch { error => fail .Screen { error } }
+}
+
+/// Problems that may go away by waiting, such as a window that is just opening. Others fail.
+priv fn passing(move problem: Problem) -> Problem fails { Problem } {
+    let passes = match problem {
+        .InTheWay { .. } => true,
+        .Screen { error } => error == .NoWindow || error == .OffScreen || error == .Minimized,
+        _ => false,
+    }
+    if !passes { fail problem }
+    problem
+}
+
+priv fn App.in_front(app: App) -> bool needs { screen.Screen } fails { Problem } {
+    match try app.check_front() {
+        .Ok(_) => true,
+        .Err(.InTheWay { .. }) => false,
+        .Err(e) => fail e,
+    }
+}
+
+/// The window in front, which must be the program's main window or one of its dialogs.
+priv fn App.check_front(app: App) -> screen.Window needs { screen.Screen } fails { Problem } {
+    let id = screen.Screen.active() catch {
+        screen.Error.NoWindow => fail .InTheWay { title: "" }
+        error => fail .Screen { error }
+    }
+    let found = screen.Screen.window(id) catch { error => fail .Screen { error } }
+    let .Some(front) = found else { fail .InTheWay { title: "" } }
+    if front.owner != app.window { fail .InTheWay { title: front.title.clone() } }
+    front
+}
+
+/// A click here must reach the program, not something that covers it or lies beside it.
+priv fn App.check_place(app: App, at: screen.Point) needs { screen.Screen } fails { Problem } {
+    let found = screen.Screen.window_at(at) catch { error => fail .Screen { error } }
+    let .Some(window) = found else { fail .Invalid { message: "the place to click is outside the program" } }
+    // Menus have no title and may not name their main window.
+    let menu = window.title.is_empty() && !app.program.is_empty() && window.program == app.program
+    if window.owner != app.window && !menu { fail .InTheWay { title: window.title.clone() } }
+}
+
+priv fn check_stop() needs { input.Hotkeys } fails { Problem } {
+    let pressed = input.Hotkeys.next(0) catch { error => fail .Input { error } }
+    if pressed == .Some(STOP_ID) { fail .Stopped }
+}
+
+priv fn deadline(time: std.time.Duration) -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.now() + std.num.max(time.ns, 0).to_u64()
+}
+
+/// Waits a moment. False once `end` has passed.
+priv fn pause(end: u64) -> bool needs { input.Hotkeys, std.sys.Clock } fails { Problem } {
+    check_stop()?
+    let now = std.sys.Clock.now()
+    if now >= end { return false }
+    let left = std.time.Duration { ns: (end - now).to_i64() }
+    std.sys.Clock.sleep(if left.ns < LOOK_EVERY_MS * 1000000 { left } else { std.time.millis(LOOK_EVERY_MS) })
+    true
+}

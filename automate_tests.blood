@@ -1,0 +1,151 @@
+namespace automate
+
+const BOX: screen.Rect = screen.Rect { x: 100, y: 100, width: 400, height: 300 }
+
+fn window(id: u64, title: str, program: str, area: screen.Rect, owner: u64) -> screen.Window {
+    screen.Window { id, title: title.clone(), program: program.clone(), area, minimized: false, protected: false, owner }
+}
+
+/// Notes in front of a browser.
+fn show(windows: [screen.Window]) needs { screen.FakeControl, input.FakeControl } {
+    screen.FakeControl.set_windows(windows)
+    input.FakeControl.set_windows([input.Window {
+        id: w.id, title: w.title.clone(), program: w.program.clone(),
+        area: input.Rect { x: w.area.x, y: w.area.y, width: w.area.width, height: w.area.height },
+    } for w in windows])
+}
+
+fn notes() -> screen.Window { window(7, "Notes", "notes.exe", BOX, 7) }
+fn browser() -> screen.Window { window(9, "How to use Notes", "browser.exe", screen.Rect { x: 0, y: 0, width: 900, height: 700 }, 9) }
+fn secs(n: i64) -> std.time.Duration { std.time.millis(n * 1000) }
+
+fn clicks() -> Vec<input.Sent> needs { input.FakeControl } {
+    [s.clone() for s in input.FakeControl.sent() if s is .MoveTo { .. } || s is .ButtonDown { .. }]
+}
+
+test "text is clicked in the middle" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([notes(), browser()])
+        screen.FakeControl.write("Save", 200, 200)
+        let app = open_app("notes", secs(2))?
+        app.click(Place { text: "save" })?
+        assert clicks() == [input.Sent.MoveTo { x: 216, y: 206 }, input.Sent.ButtonDown { button: .Left }]
+        input.FakeControl.clear_sent()
+        app.click(Place { text: "save", right: 50 })?
+        assert clicks()[0] == (input.Sent.MoveTo { x: 282, y: 206 })
+    }
+}
+
+test "text that comes later is waited for" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([notes()])
+        let app = open_app("notes", secs(2))?
+        screen.FakeControl.write_after(4, "Ready", 200, 200)
+        app.click(Place { text: "Ready" })?
+        assert clicks().len() == 2
+        assert (try app.click(Place { text: "Never" })) == .Err(.NotFound { text: "Never" })
+        assert clicks().len() == 2
+    }
+}
+
+test "it doesn't guess between places" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([notes()])
+        screen.FakeControl.write("Save as", 200, 200)
+        screen.FakeControl.write("Save all", 200, 250)
+        let app = open_app("notes", secs(1))?
+        assert (try app.click(Place { text: "Save" })) == .Err(.Ambiguous { text: "Save", count: 2 })
+        assert clicks().is_empty()
+        app.click(Place { text: "Save", nth: .Some(2) })?
+        assert clicks()[0] == (input.Sent.MoveTo { x: 216, y: 256 })
+        // A button that says just this wins.
+        input.FakeControl.clear_sent()
+        // In capitals because the fake reader would also find "Save" inside "Save as".
+        screen.FakeControl.write("SAVE", 200, 300)
+        app.click(Place { text: "Save" })?
+        assert clicks()[0] == (input.Sent.MoveTo { x: 216, y: 306 })
+        assert (try app.click(Place { text: "Save", nth: .Some(0) })).is_err()
+        assert (try app.click(Place { text: "" })).is_err()
+    }
+}
+
+test "nothing is sent when another program is in front" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([notes(), browser()])
+        screen.FakeControl.write("Save", 200, 200)
+        let app = open_app("notes", secs(1))?
+        show([browser(), notes()])
+        let blocked = std.Result<(), Problem>.Err(.InTheWay { title: "How to use Notes" })
+        assert (try app.click(Place { text: "Save" })) == blocked
+        assert (try app.type_text("secret")) == blocked
+        assert (try app.press("enter")) == blocked
+        assert (try app.scroll(3)) == blocked
+        assert input.FakeControl.sent().is_empty()
+    }
+}
+
+test "a covered or outside place isn't clicked" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        screen.FakeControl.write("Save", 200, 200)
+        show([notes()])
+        let app = open_app("notes", secs(1))?
+        // In front but not active can't be faked, so aim outside.
+        assert (try app.click(Place { text: "Save", right: 900 })).is_err()
+        show([notes(), browser()])
+        assert (try app.click(Place { text: "Save", right: 400 })) == .Err(.InTheWay { title: "How to use Notes" })
+        assert input.FakeControl.sent().is_empty()
+    }
+}
+
+test "dialogs belong to their program" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([notes()])
+        let app = open_app("notes", secs(1))?
+        show([window(8, "Save changes?", "notes.exe", screen.Rect { x: 150, y: 150, width: 200, height: 100 }, 7), notes()])
+        screen.FakeControl.write("Yes", 160, 200)
+        app.click(Place { text: "Yes" })?
+        assert clicks().len() == 2
+    }
+}
+
+test "programs are chosen by name" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([browser(), notes()])
+        // The exact name wins over the browser's title, which also has it.
+        assert open_app("Notes", secs(1))?.window == 7
+        assert input.FakeControl.sent() == [input.Sent.Focus { window_id: 7 }]
+        assert open_app("how to", secs(1))?.window == 9
+        assert (try open_app("music", secs(1))) == .Err(.NoWindow { name: "music" })
+        assert (try open_app("note", secs(1))) == .Err(.ManyWindows { name: "note", titles: ["How to use Notes", "Notes"] })
+    }
+}
+
+test "the stop keys stop it" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([notes()])
+        screen.FakeControl.write("Save", 200, 200)
+        let app = open_app("notes", secs(1))?
+        stoppable({ =>
+            input.FakeControl.press_hotkey(input.Hotkey.parse(STOP_KEYS)?)
+            assert (try app.click(Place { text: "Save" })) == .Err(.Stopped)
+            input.FakeControl.press_hotkey(input.Hotkey.parse(STOP_KEYS)?)
+            assert (try rest(secs(60))) == .Err(.Stopped)
+        })?
+        assert input.FakeControl.sent().is_empty()
+    }
+}
+
+test "text is typed whole, and gone means gone" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+        show([notes()])
+        let app = open_app("notes", secs(1))?
+        let long = "Crème brûlée für zwölf Gäste, bitte ohne Zucker und ohne Nüsse 🍮"
+        app.type_text(long)?
+        let typed = ""
+        for s in input.FakeControl.sent() { if s is .Text { text } { typed.push(text) } }
+        assert typed == long
+        app.wait_until_gone("Loading")?
+        screen.FakeControl.write("Loading", 200, 200)
+        assert (try app.wait_until_gone("Loading")) == .Err(.StillThere { text: "Loading" })
+    }
+}
