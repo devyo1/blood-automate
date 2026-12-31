@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Screenshots wait up to a second for a window that is still opening, so it isn't caught half faded in.
+
 ## 0.2.0
 
 - `screenshot` and `full screenshot` save a picture, with a name if you give one.

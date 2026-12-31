@@ -95,3 +95,23 @@ test "Discord's answers are understood" {
         assert (try send_discord(LINK, "x".repeat(2001), .None)).is_err() && (try send_discord(LINK, "", .None)).is_err()
     }
 }
+
+test "a picture waits until the window has settled, but not forever" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test, Fake } {
+        show([notes()])
+        let app = open_app("notes", secs(2))?
+        let white = screen.Picture.from_pixels(20, 20, Vec.filled<u8>(1600, 255))?
+        // It appears in the second look.
+        screen.FakeControl.paint_after(screen.FakeControl.captures() + 1, white, 100, 100)
+        assert app.picture()?.color_at(5, 5) == white.color_at(5, 5)
+        // Something that changes in every look, like a video.
+        let from = std.sys.Clock.now()
+        for i in 0u64..40 {
+            let frame = screen.Picture.from_pixels(20, 20, Vec.filled<u8>(1600, if i % 2 == 0 { 40 } else { 220 }))?
+            screen.FakeControl.paint_after(screen.FakeControl.captures() + i, frame, 100, 100)
+        }
+        let _ = app.picture()?
+        let took = std.sys.Clock.now() - from
+        assert took >= 900_000_000 && took < 1_500_000_000
+    }
+}

@@ -53,6 +53,8 @@ pub fn Problem.message(p: Problem) -> str {
 pub const STOP_KEYS: str = "ctrl+alt+end"
 priv const STOP_ID: u32 = 49001
 priv const LOOK_EVERY_MS: i64 = 150
+/// How long a picture waits for things to stop moving. Videos never do.
+priv const SETTLE: std.time.Duration = std.time.Duration { ns: 1_000_000_000 }
 
 /// The program that is being automated.
 @derive(Eq, Show)
@@ -134,31 +136,43 @@ pub fn App.read(app: App) -> Vec<screen.TextLine>
 }
 
 /// A picture of the program's front window. Like a click, it's only taken while the program is in front,
-/// so nothing else gets into it.
+/// so nothing else gets into it. A window that is just opening is given up to a second to settle.
 pub fn App.picture(app: App) -> screen.Picture
     needs { input.Hotkeys, screen.Screen, std.sys.Clock } fails { Problem } {
     let end = deadline(app.patience)
+    let settled = deadline(SETTLE)
+    let last: Option<screen.Shot> = .None
     while true {
-        let shot = app.look() catch { e => { let problem = passing(e)?; if !pause(end)? { fail problem }; continue } }
-        return shot.picture.clone()
+        let shot = app.look() catch { e => { let problem = passing(e)?; last = .None; if !pause(end)? { fail problem }; continue } }
+        if same(last, shot) || !pause(settled)? { return shot.picture.clone() }
+        last = .Some(shot)
     }
     fail .InTheWay { title: "" }
 }
 
 /// A picture of the whole monitor the program is on, with everything that shows there. Without a program,
-/// it's the main monitor.
-pub fn monitor_picture(app: Option<App>) -> screen.Picture needs { input.Hotkeys, screen.Screen } fails { Problem } {
-    check_stop()?
-    try {
-        let index: u64 = 0
-        if app is .Some(chosen) {
-            if screen.Screen.window(chosen.window)? is .Some(window) {
-                let monitors = screen.Screen.monitors()?
-                for i in 0..monitors.len() { if monitors[i].area.contains(window.area.center()) { index = i } }
-            }
+/// it's the main monitor. It gets a second to settle as well.
+pub fn monitor_picture(app: Option<App>) -> screen.Picture needs { input.Hotkeys, screen.Screen, std.sys.Clock } fails { Problem } {
+    let settled = deadline(SETTLE)
+    let last: Option<screen.Shot> = .None
+    while true {
+        check_stop()?
+        let shot = take_monitor(app) catch { error => fail .Screen { error } }
+        if same(last, shot) || !pause(settled)? { return shot.picture.clone() }
+        last = .Some(shot)
+    }
+    fail .InTheWay { title: "" }
+}
+
+priv fn take_monitor(app: Option<App>) -> screen.Shot needs { screen.Screen } fails { screen.Error } {
+    let index: u64 = 0
+    if app is .Some(chosen) {
+        if screen.Screen.window(chosen.window)? is .Some(window) {
+            let monitors = screen.Screen.monitors()?
+            for i in 0..monitors.len() { if monitors[i].area.contains(window.area.center()) { index = i } }
         }
-        screen.take(.Monitor { index }, .{})?.picture.clone()
-    } catch { error => fail .Screen { error } }
+    }
+    screen.take(.Monitor { index }, .{})?
 }
 
 /// Whether text is there now, without waiting.

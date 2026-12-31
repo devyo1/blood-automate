@@ -1,6 +1,6 @@
 Package {
     name: "automate"
-    version: "0.2.0"
+    version: "0.2.1"
     caps: [.Clock]
     // Only for `discord` steps, which send to the web.
     ffi: Ffi {

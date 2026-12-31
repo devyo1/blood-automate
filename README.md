@@ -88,7 +88,7 @@ Anyone who has the link can post in that channel, so keep it out of macros you s
 ```sh
 blood pkg add github:devyo1/blood-input@v0.4.0 --name input --caps Clock --allow-ffi
 blood pkg add github:devyo1/blood-screen@v0.2.0 --name screen --caps Clock --allow-ffi
-blood pkg add github:devyo1/blood-automate@v0.2.0 --name automate --caps Clock --allow-ffi
+blood pkg add github:devyo1/blood-automate@v0.2.1 --name automate --caps Clock --allow-ffi
 ```
 
 `automate.open_app`, `App.click`, `App.type_text`, `App.wait_for` and the rest do the same from code, and `Macro.parse` and `Macro.run` run a macro. Put `automate.stoppable` around them so the user can stop it. To run macros, provide `automate.Native`, `automate.Web.Live` and your own `automate.Album`, which decides where pictures go. `automate.send_discord` posts without a macro.
