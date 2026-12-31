@@ -9,6 +9,7 @@ namespace automate
 /// type "Hello {name}"
 /// press ctrl+s
 /// wait for "Saved" up to 30 seconds
+/// discord "Saved it" with screenshot
 /// ```
 @derive(Eq, Show)
 pub struct Macro { pub steps: Vec<Step> }
@@ -35,6 +36,19 @@ pub enum Action {
     WaitFor { text: str, seconds: u32 },
     WaitUntilGone { text: str, seconds: u32 },
     Rest { seconds: u32 },
+    /// Keeps a picture in the `Album`. `name` may be empty.
+    Screenshot { view: View, name: str },
+    /// Posts to the webhook in the value called `DISCORD`.
+    Discord { message: str, picture: Option<View> },
+}
+
+/// What a picture shows.
+@derive(Copy, Eq, Show)
+pub enum View {
+    /// The chosen program's front window.
+    Program,
+    /// The whole monitor it's on.
+    Monitor,
 }
 
 /// A line that can't be understood.
@@ -58,8 +72,7 @@ pub fn Macro.parse(text: str) -> Macro fails { BadLine } {
         let action = parse_line(raw) catch { e => fail BadLine { line, message: e.message.clone() } }
         if action is .Some(found) {
             if found is .Use { .. } { chosen = true }
-            let resting = found is .Rest { .. }
-            if !chosen && !resting { fail BadLine { line, message: "choose a program first, like: use \"Notepad\"" } }
+            if !chosen && found.needs_program() { fail BadLine { line, message: "choose a program first, like: use \"Notepad\"" } }
             steps.push(Step { line, source: std.text.trim(raw).clone(), action: found.clone() })
         }
     }
@@ -69,7 +82,7 @@ pub fn Macro.parse(text: str) -> Macro fails { BadLine } {
 /// Does every step, and stops at the first that can't be done. `values` fill in the `{names}`. Put
 /// `stoppable` around it so the user can stop it.
 pub fn Macro.run(m: Macro, values: Map<str, str>)
-    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock }
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, Web, Album }
     fails { Failed } {
     m.check_values(values)?
     let app: Option<App> = .None
@@ -91,13 +104,13 @@ pub fn Macro.check_values(m: Macro, values: Map<str, str>) fails { Failed } {
 
 /// Does one step. `app` is the program chosen so far. False if it was skipped by `if there`.
 pub fn Step.run(step: Step, mut app: Option<App>, values: Map<str, str>) -> bool
-    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock }
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, Web, Album }
     fails { Failed } {
     step.action.act(mut app, values) catch { problem => fail Failed { line: step.line, problem } }
 }
 
 priv fn Action.act(action: Action, mut app: Option<App>, values: Map<str, str>) -> bool
-    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock }
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, Web, Album }
     fails { Problem } {
     match action {
         .Use { name } => { app = .Some(open_app(fill(name, values)?, seconds_long(PATIENCE_SECONDS))?) }
@@ -121,8 +134,29 @@ priv fn Action.act(action: Action, mut app: Option<App>, values: Map<str, str>) 
         .Scroll { notches } => patient(app, 0)?.scroll(notches)?,
         .WaitFor { text, seconds } => patient(app, seconds)?.wait_for(fill(text, values)?)?,
         .WaitUntilGone { text, seconds } => patient(app, seconds)?.wait_until_gone(fill(text, values)?)?,
+        .Screenshot { view, name } => Album.keep(fill(name, values)?, take_view(app, view)?)?,
+        .Discord { message, picture } => {
+            let link = std.text.trim(values.get(DISCORD) catch { _ => fail .Invalid { message: "there is no value for {$DISCORD}" } })
+            let words = fill(message, values)?
+            let shown: Option<screen.Picture> = if picture is .Some(view) { .Some(take_view(app, view)?) } else { .None }
+            send_discord(link, words, shown)?
+        }
     }
     true
+}
+
+/// Whether a program must have been chosen before this.
+priv fn Action.needs_program(action: Action) -> bool {
+    match action {
+        .Use { .. } | .Rest { .. } => false,
+        .Screenshot { view, .. } => view == .Program,
+        .Discord { picture, .. } => picture == .Some(.Program),
+        _ => true,
+    }
+}
+
+priv fn take_view(app: Option<App>, view: View) -> screen.Picture needs { input.Hotkeys, screen.Screen, std.sys.Clock } fails { Problem } {
+    match view { .Program => patient(app, 2)?.picture()?, .Monitor => monitor_picture(app)? }
 }
 
 priv fn seconds_long(seconds: u32) -> std.time.Duration { std.time.millis(seconds.to_i64() * 1000) }
@@ -139,6 +173,8 @@ priv fn Action.texts(action: Action) -> Vec<str> {
         .Type { text } => [text.clone()],
         .WaitFor { text, .. } => [text.clone()],
         .WaitUntilGone { text, .. } => [text.clone()],
+        .Screenshot { name, .. } => [name.clone()],
+        .Discord { message, .. } => [message.clone(), "{$DISCORD}"],
         _ => [],
     }
 }
@@ -211,7 +247,26 @@ priv fn parse_action(mut words: Words) -> Action fails { Bad } {
         }
         return .Rest { seconds: words.time()? }
     }
-    fail Bad { message: "a line starts with use, click, double click, right click, type, press, scroll or wait" }
+    if words.view() is .Some(view) {
+        return .Screenshot { view, name: if words.take("as") { words.quoted("the picture's name")? } else { "" } }
+    }
+    if words.take("discord") {
+        if words.view() is .Some(view) { return .Discord { message: "", picture: .Some(view) } }
+        let message = words.quoted("the message")?
+        if !words.take("with") { return .Discord { message, picture: .None } }
+        let .Some(view) = words.view() else { fail Bad { message: "after with comes screenshot or full screenshot" } }
+        return .Discord { message, picture: .Some(view) }
+    }
+    fail Bad { message: "a line starts with use, click, double click, right click, type, press, scroll, wait, screenshot or discord" }
+}
+
+/// `screenshot` or `full screenshot`.
+priv fn Words.view(mut words: Words) -> Option<View> {
+    let from = words.at
+    let full = words.take("full")
+    if words.take("screenshot") { return .Some(if full { View.Monitor } else { View.Program }) }
+    words.at = from
+    .None
 }
 
 priv fn parse_click(mut words: Words, button: input.Button, times: u32) -> Action fails { Bad } {

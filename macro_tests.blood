@@ -35,7 +35,7 @@ test "names are filled in" {
 }
 
 test "a macro runs from start to end" {
-    provide { input.Fake, screen.Fake, std.sys.Clock.Test } {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test, Fake } {
         show([notes()])
         screen.FakeControl.write("Name:", 200, 200)
         screen.FakeControl.write("Send", 200, 250)

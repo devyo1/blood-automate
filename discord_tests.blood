@@ -1,0 +1,97 @@
+namespace automate
+
+const LINK: str = "https://discord.com/api/webhooks/123456/aB-c_9"
+
+fn sent_text(at: u64) -> str needs { FakeWeb } { let (_, body) = FakeWeb.posts()[at]; std.text.from_utf8_lossy(body) }
+fn with_link() -> Map<str, str> { let values: Map<str, str> = Map.new<str, str>(); values.insert(DISCORD.clone(), "$LINK\n"); values }
+
+test "only Discord webhooks are accepted" {
+    assert is_webhook(LINK) && is_webhook("https://canary.discord.com/api/webhooks/1/x")
+    for bad in ["", "http://discord.com/api/webhooks/1/x", "https://discord.com.evil.example/api/webhooks/1/x", "https://evil.example/https://discord.com/api/webhooks/1/x",
+        "https://discord.com/api/webhooks/1", "https://discord.com/api/webhooks/1/", "https://discord.com/api/webhooks/1/x/slack", "https://discord.com/api/webhooks/1/x?wait=true",
+        "https://discord.com/api/webhooks/a/x", "https://discord.com/api/webhooks/1/x y", "https://discord.com@evil.example/api/webhooks/1/x"] { assert !is_webhook(bad) }
+}
+
+test "screenshot and discord lines are read" {
+    assert only("screenshot")? == .Screenshot { view: .Program, name: "" }
+    assert only("full screenshot as \"Order {n}\"")? == .Screenshot { view: .Monitor, name: "Order {n}" }
+    assert only("discord \"Done\"")? == .Discord { message: "Done", picture: .None }
+    assert only("discord \"Done\" with screenshot")? == .Discord { message: "Done", picture: .Some(.Program) }
+    assert only("discord \"Done\" with full screenshot")? == .Discord { message: "Done", picture: .Some(.Monitor) }
+    assert only("discord full screenshot")? == .Discord { message: "", picture: .Some(.Monitor) }
+    for bad in ["discord", "discord Done", "discord \"\"", "discord \"x\" with", "discord \"x\" with full", "full", "screenshot as", "screenshot \"x\"", "screenshot as \"\""] {
+        match try only(bad) { .Ok(_) => assert bad == "accepted", .Err(e) => assert e.line == 2 }
+    }
+    // Only pictures of a program need one.
+    assert Macro.parse("full screenshot\ndiscord \"Hi\"\ndiscord \"Hi\" with full screenshot")?.steps.len() == 3
+    assert (try Macro.parse("screenshot")).is_err() && (try Macro.parse("discord \"Hi\" with screenshot")).is_err()
+}
+
+test "a macro sends messages and keeps pictures" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test, Fake } {
+        show([notes(), browser()])
+        let m = Macro.parse("use \"Notes\"\nscreenshot as \"Order {n}\"\nfull screenshot\ndiscord \"Say \"\"{n}\"\" \\ ok\" with screenshot\ndiscord \"Bye\"")?
+        let values = with_link()
+        assert (try m.run(values)) == .Err(Failed { line: 2, problem: .Invalid { message: "there is no value for {n}" } })
+        values.insert("n", "7\nZoë")
+        m.run(values)?
+        let kept = FakeWeb.kept()
+        let (name, program) = kept[0].clone()
+        let (none, monitor) = kept[1].clone()
+        assert kept.len() == 2 && name == "Order 7\nZoë" && none.is_empty()
+        assert program.width == 400 && program.height == 300 && monitor.width == 1920
+        let (url, body) = FakeWeb.posts()[0].clone()
+        assert url == LINK && FakeWeb.posts().len() == 2
+        let text = std.text.from_utf8_lossy(body)
+        assert text.contains("\r\n\r\n{\"content\":\"Say \\\"7\\nZoë\\\" \\\\ ok\"}\r\n--$BOUNDARY\r\n")
+        assert text.contains("filename=\"screenshot.png\"\r\nContent-Type: image/png\r\n\r\n") && text.ends_with("\r\n--$BOUNDARY--\r\n")
+        assert !sent_text(1).contains("files[0]")
+    }
+}
+
+test "nothing is sent or taken while another program is in front" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test, Fake } {
+        show([notes(), browser()])
+        let app = Option<App>.Some(open_app("notes", secs(1))?)
+        show([browser(), notes()])
+        for step in Macro.parse("use \"x\"\nscreenshot\ndiscord \"Hi\" with screenshot")?.steps[1..] {
+            assert (try step.run(mut app, with_link())) == .Err(Failed { line: step.line, problem: .InTheWay { title: "How to use Notes" } })
+        }
+        assert FakeWeb.posts().is_empty() && FakeWeb.kept().is_empty()
+    }
+}
+
+test "a missing or wrong link stops before the first step" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test, Fake } {
+        let m = Macro.parse("wait 1 second\ndiscord \"Hi\"")?
+        assert (try m.run(Map.new<str, str>())) == .Err(Failed { line: 2, problem: .Invalid { message: "there is no value for {discord}" } })
+        let wrong: Map<str, str> = Map.new<str, str>()
+        wrong.insert(DISCORD.clone(), "https://evil.example/secret")
+        match try m.run(wrong) { .Ok(_) => assert false, .Err(e) => assert e.line == 2 && !e.problem.message().contains("evil") }
+        assert FakeWeb.posts().is_empty()
+    }
+}
+
+test "Discord's answers are understood" {
+    provide { input.Hotkeys.Fake, input.FakeControl.Memory, std.sys.Clock.Test, Fake } {
+        // Too fast: it waits as long as Discord asks, and sends again.
+        FakeWeb.answer([Reply { status: 429, wait: 3 }, Reply { status: 200, wait: 0 }])
+        let from = std.sys.Clock.now()
+        send_discord(LINK, "Hi", .None)?
+        assert FakeWeb.posts().len() == 2 && std.sys.Clock.now() - from >= 3_000_000_000
+        for (status, words) in [(404u32, "webhook"), (413, "too large"), (500, "error 500"), (302, "error 302")] {
+            FakeWeb.answer([Reply { status, wait: 0 }])
+            match try send_discord(LINK, "Hi", .None) { .Ok(_) => assert false, .Err(e) => assert e.message().contains(words) && !e.message().contains("aB-c") }
+        }
+        // It gives up in the end, and at once if the wait is long.
+        let before = FakeWeb.posts().len()
+        FakeWeb.answer([Reply { status: 429, wait: 600 }])
+        assert (try send_discord(LINK, "Hi", .None)).is_err() && FakeWeb.posts().len() == before + 1
+        FakeWeb.answer([Reply { status: 429, wait: 0 } for _ in 0..9])
+        assert (try send_discord(LINK, "Hi", .None)).is_err() && FakeWeb.posts().len() == before + 5
+        assert (try send_discord(LINK, "ë".repeat(2000), .None)).is_err() // still too fast
+        FakeWeb.answer([])
+        send_discord(LINK, "ë".repeat(2000), .None)?
+        assert (try send_discord(LINK, "x".repeat(2001), .None)).is_err() && (try send_discord(LINK, "", .None)).is_err()
+    }
+}

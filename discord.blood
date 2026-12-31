@@ -1,0 +1,171 @@
+/// Sends messages and pictures to a Discord channel through its webhook.
+namespace automate
+
+/// The C functions in `native/`. Provide it next to `Web.Live`; you never call it yourself.
+pub shareable extern service Native {
+    fn post(url: [u8], kind: [u8], body: [u8], mut status: u32, mut wait: u32) -> i32 = "blood_automate_post"
+}
+
+/// What a web server answered: the HTTP status, and how many seconds to wait before trying again.
+@derive(Copy, Eq, Show)
+pub struct Reply { pub status: u32, pub wait: u32 }
+
+/// Sends to the web. The only thing in this package that uses the network.
+pub shareable service Web {
+    fn post(url: str, kind: str, body: [u8]) -> Reply fails { Problem }
+}
+
+pub layer Web.Live: Web needs { Native } {
+    fn post(url: str, kind: str, body: [u8]) -> Reply fails { Problem } {
+        let status: u32 = 0
+        let wait: u32 = 0
+        let code = Native.post(std.bytes.of_str(url), std.bytes.of_str(kind), body, mut status, mut wait)
+        if code == 0 { return Reply { status, wait } }
+        fail .Unsent { message: match code {
+            -1 => "sending isn't possible on this system",
+            -2 => "that isn't a web address",
+            12002 => "Discord didn't answer in time",
+            12007 | 12029 | 12030 => "no connection to Discord; check the internet",
+            12175 => "the connection to Discord isn't secure, so nothing was sent",
+            _ => "it couldn't be sent (Windows error $code)",
+        } }
+    }
+}
+
+/// The value a macro needs for `discord` steps: the channel's webhook link.
+pub const DISCORD: str = "discord"
+
+/// The most characters Discord takes in a message.
+pub const MESSAGE_LIMIT: u64 = 2000
+/// Larger pictures are sent as JPEG. Discord refuses more than 10 MB.
+priv const PICTURE_LIMIT: u64 = 9_500_000
+priv const BOUNDARY: str = "----blood-automate-7d1f0c3b9a5e42688e24"
+
+/// Whether this is the link of a Discord webhook. Nothing is ever sent anywhere else.
+pub fn is_webhook(link: str) -> bool {
+    for start in ["https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/", "https://ptb.discord.com/api/webhooks/", "https://canary.discord.com/api/webhooks/"] {
+        if !link.starts_with(start) { continue }
+        let parts = std.text.split(link[start.len()..].clone(), "/")
+        return parts.len() == 2 && !parts[0].is_empty() && !parts[1].is_empty() && plain(parts[0], false) && plain(parts[1], true)
+    }
+    false
+}
+
+/// Only digits, or only what a webhook's secret part is made of.
+priv fn plain(text: str, letters: bool) -> bool {
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        let digit = b >= '0' && b <= '9'
+        let other = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '-' || b == '_'
+        if !digit && !(letters && other) { return false }
+    }
+    true
+}
+
+/// Posts a message, with a picture if there is one, to the channel a webhook belongs to. Anyone who has the
+/// link can post there, so keep it private.
+pub fn send_discord(link: str, message: str, picture: Option<screen.Picture>)
+    needs { Web, input.Hotkeys, std.sys.Clock } fails { Problem } {
+    if !is_webhook(link) { fail .Invalid { message: "that isn't a Discord webhook link; it starts with https://discord.com/api/webhooks/" } }
+    let length: u64 = 0
+    for i in 0..message.len() { if message.byte(i) & 0xC0 != 0x80 { length += 1 } }
+    if length > MESSAGE_LIMIT { fail .Invalid { message: "the message has $length characters, and Discord takes $MESSAGE_LIMIT" } }
+    if message.is_empty() && picture.is_none() { fail .Invalid { message: "there is nothing to send" } }
+    let body = form(message, picture)?
+    // Discord says how long to wait when a channel gets too much at once.
+    for attempt in 0..4 {
+        check_stop()?
+        let reply = Web.post(link, "multipart/form-data; boundary=$BOUNDARY", body)?
+        if reply.status >= 200 && reply.status < 300 { return }
+        if reply.status == 429 && attempt < 3 && reply.wait <= 60 { rest(std.time.millis(std.num.max(reply.wait, 1).to_i64() * 1000))?; continue }
+        fail .Unsent { message: match reply.status {
+            401 | 403 | 404 => "Discord doesn't know this webhook; it may have been deleted",
+            413 => "the picture is too large for Discord",
+            429 => "Discord wants fewer messages; try again later",
+            _ => "Discord answered with error ${reply.status}",
+        } }
+    }
+}
+
+/// The message and the picture the way a web form sends them.
+priv fn form(message: str, picture: Option<screen.Picture>) -> Vec<u8> fails { Problem } {
+    let body: Vec<u8> = []
+    body.push_bytes(std.bytes.of_str("--$BOUNDARY\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n{\"content\":${quoted_json(message)}}\r\n"))
+    if picture is .Some(found) {
+        let ending = "png"
+        let bytes = found.to_png() catch { error => fail .Screen { error } }
+        if bytes.len() > PICTURE_LIMIT { ending = "jpeg"; bytes = found.to_jpeg(88) catch { error => fail .Screen { error } } }
+        body.push_bytes(std.bytes.of_str("--$BOUNDARY\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"screenshot.$ending\"\r\nContent-Type: image/$ending\r\n\r\n"))
+        body.push_bytes(bytes)
+        body.push_bytes(std.bytes.of_str("\r\n"))
+    }
+    body.push_bytes(std.bytes.of_str("--$BOUNDARY--\r\n"))
+    body
+}
+
+priv fn quoted_json(text: str) -> str {
+    let out = "\""
+    let from: u64 = 0
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b >= 32 && b != '"' && b != '\\' { continue }
+        out.push(text[from..i])
+        out.push(match b { '"' => "\\\"", '\\' => "\\\\", '\n' => "\\n", '\r' => "\\r", '\t' => "\\t", _ => " " })
+        from = i + 1
+    }
+    out.push(text[from..])
+    out.push("\"")
+    out
+}
+
+/// Keeps the pictures that `screenshot` steps take. The program that runs macros decides where they go.
+pub shareable service Album {
+    /// `name` has no ending, and is empty if the macro gives none.
+    fn keep(name: str, picture: screen.Picture) fails { Problem }
+}
+
+/// The state behind `Fake`.
+pub shareable service FakeWeb {
+    /// What the web answers, in order. After those it's always 204, which means it worked.
+    fn answer(replies: [Reply])
+    /// Everything that was sent: the address and the body.
+    fn posts() -> Vec<(str, Vec<u8>)>
+    /// The pictures that were kept.
+    fn kept() -> Vec<(str, screen.Picture)>
+    /// Used by the fake layers.
+    fn take_post(url: str, body: [u8]) -> Reply
+    /// Used by the fake layers.
+    fn take_picture(name: str, picture: screen.Picture)
+}
+
+priv struct FakeState { replies: Vec<Reply>, posts: Vec<(str, Vec<u8>)>, kept: Vec<(str, screen.Picture)> }
+
+/// Fresh fake state for each `provide`.
+pub layer FakeWeb.Memory: FakeWeb {
+    let state: std.sync.Shared<std.sync.Mutex<FakeState>> = std.sync.Shared.new_mutex<FakeState>(FakeState { replies: [], posts: [], kept: [] })
+    fn answer(replies: [Reply]) { std.sync.Shared.with_mutex(state) { mut s => s.replies = [r for r in replies] } }
+    fn posts() -> Vec<(str, Vec<u8>)> { std.sync.Shared.with_mutex(state) { mut s => s.posts.clone() } }
+    fn kept() -> Vec<(str, screen.Picture)> { std.sync.Shared.with_mutex(state) { mut s => s.kept.clone() } }
+    fn take_post(url: str, body: [u8]) -> Reply {
+        std.sync.Shared.with_mutex(state) { mut s => {
+            s.posts.push((url.clone(), body.to_vec()))
+            if s.replies.is_empty() { Reply { status: 204, wait: 0 } } else {
+                let next = s.replies[0]
+                s.replies = s.replies[1..].to_vec()
+                next
+            }
+        } }
+    }
+    fn take_picture(name: str, picture: screen.Picture) { std.sync.Shared.with_mutex(state) { mut s => s.kept.push((name.clone(), picture.clone())) } }
+}
+
+pub layer Web.Fake: Web needs { FakeWeb } {
+    fn post(url: str, kind: str, body: [u8]) -> Reply fails { Problem } { FakeWeb.take_post(url, body) }
+}
+
+pub layer Album.Fake: Album needs { FakeWeb } {
+    fn keep(name: str, picture: screen.Picture) fails { Problem } { FakeWeb.take_picture(name, picture) }
+}
+
+/// Nothing is sent or saved: `provide { automate.Fake } { ... }`.
+pub layer Fake = { FakeWeb.Memory, Web.Fake, Album.Fake }

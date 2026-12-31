@@ -5,8 +5,23 @@ const USAGE: str = "usage: automate run FILE [name=value ...]\n       automate c
 
 priv struct Refused { message: str }
 
+/// Keeps pictures in the current folder, and never replaces one.
+priv layer Here: automate.Album needs { std.sys.Fs } {
+    fn keep(name: str, picture: screen.Picture) fails { automate.Problem } {
+        let plain = name.clone()
+        for bad in ["\\", "/", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"] { plain = std.text.replace(plain, bad, " ") }
+        plain = std.text.trim(plain)
+        if plain.is_empty() { plain = "screenshot" }
+        let path = "$plain.png"
+        let n: u32 = 2
+        while std.sys.Fs.exists(path) catch { _ => fail .Unsaved { message: "$path can't be saved" } } { path = "$plain ($n).png"; n += 1 }
+        let bytes = picture.to_png() catch { error => fail .Screen { error } }
+        std.sys.Fs.write_atomic(path, bytes) catch { _ => fail .Unsaved { message: "$path can't be saved" } }
+    }
+}
+
 pub fn main() -> u8 {
-    provide { std.sys.Host, input.Native, input.Control, input.Desktop.Live, input.Hotkeys.Live, screen.Native, screen.Screen.Live, screen.Reader.Live } {
+    provide { std.sys.Host, input.Native, input.Control, input.Desktop.Live, input.Hotkeys.Live, screen.Native, screen.Screen.Live, screen.Reader.Live, automate.Native, automate.Web.Live, Here } {
         let problem = refusal(std.os.args())
         if problem.is_empty() { return 0 }
         std.sys.Stdio.eprintln(problem)
@@ -16,12 +31,12 @@ pub fn main() -> u8 {
 
 /// What went wrong, or nothing.
 priv fn refusal(args: [str]) -> str
-    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, automate.Web, automate.Album } {
     match try dispatch(args) { .Ok(_) => "", .Err(e) => e.message.clone() }
 }
 
 priv fn dispatch(args: [str])
-    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Fs, std.sys.Stdio }
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, automate.Web, automate.Album }
     fails { Refused } {
     if args.len() >= 2 && args[0] == "run" { run(args[1], args[2..])?; return }
     if args.len() == 2 && args[0] == "check" {
@@ -39,7 +54,7 @@ priv fn load(path: str) -> automate.Macro needs { std.sys.Fs } fails { Refused }
 }
 
 priv fn run(path: str, given: [str])
-    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Fs, std.sys.Stdio }
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, automate.Web, automate.Album }
     fails { Refused } {
     let steps = load(path)?
     let values: Map<str, str> = Map.new<str, str>()
@@ -47,6 +62,8 @@ priv fn run(path: str, given: [str])
         let at = pair.find("=") catch { _ => fail Refused { message: "$pair should look like name=value" } }
         values.insert(pair[..at].clone(), pair[at + 1..].clone())
     }
+    // Other programs can see a command line, but not this.
+    if !given_discord(values) { if std.sys.Env.var("DISCORD_WEBHOOK") is .Some(link) { values.insert(automate.DISCORD.clone(), link.clone()) } }
     steps.check_values(values) catch { e => fail Refused { message: explain(path, e) } }
     say("Press ${automate.STOP_KEYS} to stop.")?
     let problem = ""
@@ -56,9 +73,11 @@ priv fn run(path: str, given: [str])
     if !problem.is_empty() { fail Refused { message: problem } }
 }
 
+priv fn given_discord(values: Map<str, str>) -> bool { (try values.get(automate.DISCORD)).is_ok() }
+
 /// What went wrong, or nothing.
 priv fn run_steps(path: str, steps: automate.Macro, values: Map<str, str>) -> str
-    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Stdio } {
+    needs { input.Keyboard, input.Mouse, input.Desktop, input.Hotkeys, screen.Screen, screen.Reader, std.sys.Clock, std.sys.Stdio, automate.Web, automate.Album } {
     let app: Option<automate.App> = .None
     for step in steps.steps {
         let done = step.run(mut app, values) catch { e => return explain(path, e) }
@@ -82,7 +101,7 @@ priv fn say(line: str) needs { std.sys.Stdio } fails { Refused } {
 }
 
 test "macros are checked and run" {
-    provide { input.Fake, screen.Fake, std.sys.Clock.Test, std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test, std.sys.MemFs, std.sys.Stdio.Capture, automate.Fake, std.sys.Env.Test } {
         let area = screen.Rect { x: 0, y: 0, width: 300, height: 200 }
         screen.FakeControl.set_windows([screen.Window { id: 7, title: "Notes", program: "notes.exe", area, minimized: false, protected: false, owner: 7 }])
         screen.FakeControl.write("Save", 20, 20)
@@ -99,5 +118,20 @@ test "macros are checked and run" {
         assert out.contains("2: click \"Cancel\" if there (not there, skipped)\n3: click \"Save\"\n4: type \"{pin}\"\nSave\n")
         assert !out.contains("1234")
         assert input.FakeControl.sent().contains(.Text { text: "1234" })
+    }
+}
+
+test "pictures land in the current folder" {
+    provide { input.Fake, screen.Fake, std.sys.Clock.Test, std.sys.MemFs, std.sys.Stdio.Capture, automate.FakeWeb.Memory, automate.Web.Fake, Here, std.sys.Env.Test } {
+        std.sys.Fs.write("a.macro", std.bytes.of_str("full screenshot as \"{name}\"\nfull screenshot as \"{name}\"\nfull screenshot"))?
+        assert refusal(["run", "a.macro", "name=../Order: 7"]) == ""
+        assert std.sys.Fs.exists(".. Order  7.png")? && std.sys.Fs.exists(".. Order  7 (2).png")? && std.sys.Fs.exists("screenshot.png")?
+        // The link never shows, not even a wrong one.
+        std.sys.Fs.write("b.macro", std.bytes.of_str("discord \"Hi\""))?
+        assert refusal(["run", "b.macro"]) == "b.macro line 1: there is no value for {discord}"
+        assert refusal(["run", "b.macro", "discord=https://discord.com/api/webhooks/1/secret"]) == ""
+        assert !refusal(["run", "b.macro", "discord=https://x.example/secret"]).contains("secret")
+        assert !std.sys.Stdio.CaptureControl.stdout_text()?.contains("secret")
+        assert automate.FakeWeb.posts().len() == 1
     }
 }

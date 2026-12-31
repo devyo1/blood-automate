@@ -25,6 +25,10 @@ pub enum Problem {
     Screen { error: screen.Error },
     /// The mouse or keyboard couldn't be used.
     Input { error: input.Error },
+    /// A message didn't reach Discord.
+    Unsent { message: str },
+    /// A picture couldn't be kept.
+    Unsaved { message: str },
 }
 
 /// The problem in words, for people.
@@ -40,6 +44,8 @@ pub fn Problem.message(p: Problem) -> str {
         .Invalid { message } => message.clone(),
         .Screen { error } => error.message(),
         .Input { error } => error.message(),
+        .Unsent { message } => message.clone(),
+        .Unsaved { message } => message.clone(),
     }
 }
 
@@ -125,6 +131,34 @@ priv fn matching(name: str) -> Vec<screen.Window> needs { screen.Screen } fails 
 pub fn App.read(app: App) -> Vec<screen.TextLine>
     needs { input.Hotkeys, screen.Screen, screen.Reader } fails { Problem } {
     read_shot(app.look()?)?
+}
+
+/// A picture of the program's front window. Like a click, it's only taken while the program is in front,
+/// so nothing else gets into it.
+pub fn App.picture(app: App) -> screen.Picture
+    needs { input.Hotkeys, screen.Screen, std.sys.Clock } fails { Problem } {
+    let end = deadline(app.patience)
+    while true {
+        let shot = app.look() catch { e => { let problem = passing(e)?; if !pause(end)? { fail problem }; continue } }
+        return shot.picture.clone()
+    }
+    fail .InTheWay { title: "" }
+}
+
+/// A picture of the whole monitor the program is on, with everything that shows there. Without a program,
+/// it's the main monitor.
+pub fn monitor_picture(app: Option<App>) -> screen.Picture needs { input.Hotkeys, screen.Screen } fails { Problem } {
+    check_stop()?
+    try {
+        let index: u64 = 0
+        if app is .Some(chosen) {
+            if screen.Screen.window(chosen.window)? is .Some(window) {
+                let monitors = screen.Screen.monitors()?
+                for i in 0..monitors.len() { if monitors[i].area.contains(window.area.center()) { index = i } }
+            }
+        }
+        screen.take(.Monitor { index }, .{})?.picture.clone()
+    } catch { error => fail .Screen { error } }
 }
 
 /// Whether text is there now, without waiting.

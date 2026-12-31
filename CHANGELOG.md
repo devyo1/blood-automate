@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- `screenshot` and `full screenshot` save a picture, with a name if you give one.
+- `discord` posts a message, a picture or both to a channel through its webhook.
+- Running macros from code now needs `Web` and `Album` as well. In tests, add `automate.Fake`.
+
 ## 0.1.0
 
 - Macros in text files: `use`, `click`, `type`, `press`, `scroll` and `wait`, with `{names}` filled in when they run.
