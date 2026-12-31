@@ -86,6 +86,8 @@ Anyone who has the link can post in that channel, so keep it out of macros you s
 ## From Blood
 
 ```sh
+blood pkg add github:devyo1/blood-input@v0.4.0 --name input --caps Clock --allow-ffi
+blood pkg add github:devyo1/blood-screen@v0.2.0 --name screen --caps Clock --allow-ffi
 blood pkg add github:devyo1/blood-automate@v0.2.0 --name automate --caps Clock --allow-ffi
 ```
 
